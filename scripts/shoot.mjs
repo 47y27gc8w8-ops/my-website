@@ -264,7 +264,74 @@ async function adaptive() {
   await ctx.close();
 }
 
+async function hover() {
+  const { ctx, page } = await open('desktop');
+  const at = (name) => page.evaluate((n) => window.__room.project(n), name);
+  const rings = await page.evaluate(() => [...document.querySelectorAll('.hotspot span')].filter((s) => getComputedStyle(s).display !== 'none').length);
+  log.push(`[hover] visible hotspot rings: ${rings}`);
+  // stop 1: hover the guitar body (below the invisible button), check label, then click
+  await toStop(page, 0);
+  let p = await at('guitar');
+  await page.mouse.move(p.x, p.y + 34);
+  await settle(page, 300);
+  log.push(`[hover] stop 1 guitar → label "${await page.evaluate(() => document.querySelector('.hotspot-label.is-shown')?.textContent)}"`);
+  await page.screenshot({ path: `${OUT}/desktop-hover-guitar.png` });
+  await page.mouse.click(p.x, p.y + 34);
+  await settle(page, 2500);
+  log.push(`[hover] click on guitar → active stop: ${await page.evaluate(() => document.querySelector('.stop.is-active')?.id)}`);
+  // stop 1: hover the sign letters (left part), click → about
+  await toStop(page, 0);
+  p = await page.evaluate(() => { const v = window.__room.project('sign'); return v; });
+  await page.mouse.move(p.x - 160, p.y - 20);
+  await settle(page, 300);
+  log.push(`[hover] stop 1 sign → label "${await page.evaluate(() => document.querySelector('.hotspot-label.is-shown')?.textContent)}"`);
+  // skills: hover a 3D key, click it
+  await toStop(page, 2);
+  const key = await page.evaluate(() => {
+    const k = document.querySelector('.keycap[data-key="SQL"]'); return null;
+  });
+  // find the SQL key on screen by scanning for a pick result
+  const found = await page.evaluate(() => {
+    for (let y = 300; y < 700; y += 6) for (let x = 600; x < 1300; x += 6) if (window.__room.pick(x, y, { keys: true }) === 'key:SQL') return { x, y };
+    return null;
+  });
+  if (found) {
+    await page.mouse.move(found.x, found.y);
+    await settle(page, 200);
+    log.push(`[hover] 3D key SQL → label "${await page.evaluate(() => document.querySelector('.hotspot-label.is-shown')?.textContent)}"`);
+    await page.mouse.click(found.x, found.y);
+    await settle(page, 300);
+    log.push(`[hover] click 3D key → OLED "${await page.evaluate(() => document.querySelector('.oled__title').textContent)}"`);
+  } else log.push('[hover] SQL key not found on screen');
+  // handball: hover ball → bounce; screenshot mid-air
+  await toStop(page, 6);
+  p = await at('ball');
+  await page.mouse.move(p.x + 26, p.y + 4);
+  await settle(page, 330);
+  await page.screenshot({ path: `${OUT}/desktop-hover-ball.png` });
+  log.push(`[hover] ball label "${await page.evaluate(() => document.querySelector('.hotspot-label.is-shown')?.textContent)}"`);
+  // keyboard focus on an invisible hotspot shows a ring
+  await toStop(page, 0);
+  await page.mouse.move(5, 500);
+  await page.focus('.stop--room .hotspot[data-hotspot="laptop"]');
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+  await settle(page, 300);
+  await page.screenshot({ path: `${OUT}/desktop-focus-hotspot.png` });
+  await ctx.close();
+  // phone: tap on the laptop at stop 1
+  const m = await open('iphone17pro');
+  await toStop(m.page, 0);
+  const q = await m.page.evaluate(() => window.__room.project('laptop'));
+  await m.page.touchscreen.tap(q.x + 26, q.y + 6);
+  await settle(m.page, 2500);
+  log.push(`[hover] iPhone tap on laptop → active stop: ${await m.page.evaluate(() => document.querySelector('.stop.is-active')?.id)}`);
+  await toStop(m.page, 0);
+  await m.page.screenshot({ path: `${OUT}/iphone17pro-01-room-nopoints.png` });
+  await m.ctx.close();
+}
+
 const jobs = {
+  hover,
   adaptive,
   bench,
   slides: async () => { await slides('desktop'); await slides('iphone17pro'); },

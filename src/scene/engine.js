@@ -280,16 +280,41 @@ export async function createEngine(canvas, { reducedMotion, onFirstFrame, onFram
   /* ---------------- pointer picking on the 3D objects */
   const ray = new Raycaster();
   const ndc = new Vector2();
-  const pickables = () => [
-    ...Object.values(interactive.keys).map((o) => [o, `key:${o.userData.label}`]),
-    [interactive.guitar.group, 'guitar'],
-    [interactive.ball, 'ball'],
+  // Invisible pick boxes for objects that are merged into bigger meshes (never rendered).
+  const proxy = (id, [x, y, z], [w, h, d]) => {
+    const m = new Mesh(new BoxGeometry(w, h, d));
+    m.position.set(x, y, z);
+    m.updateMatrixWorld();
+    m.userData.pickId = id;
+    return m;
+  };
+  const proxies = [
+    proxy('sign', [-0.25, 1.78, -2.45], [1.3, 0.5, 0.06]),
+    proxy('laptop', [0.25, 0.9, -2.2], [0.36, 0.26, 0.26]),
+    proxy('keyboard', [0.25, 0.795, -1.845], [0.48, 0.04, 0.17]),
+    proxy('notebook', [-0.44, 0.79, -2.0], [0.38, 0.03, 0.27]),
+    proxy('phone', [0.98, 0.79, -1.92], [0.11, 0.03, 0.18]),
+    proxy('amp', [-2.15, 0.22, -2.1], [0.5, 0.44, 0.27]),
+    proxy('jersey', [-2.96, 1.05, -0.95], [0.06, 0.66, 0.68]),
   ];
-  function pick(clientX, clientY) {
+  interactive.guitar.group.userData.pickId = 'guitar';
+  interactive.ball.userData.pickId = 'ball';
+  const keyMeshes = Object.values(interactive.keys);
+  keyMeshes.forEach((k) => (k.userData.pickId = `key:${k.userData.label}`));
+
+  /** Nearest object under the pointer: 'key:JAVA', 'guitar', 'laptop', … or null. */
+  function pick(clientX, clientY, { keys = false } = {}) {
     ndc.set((clientX / width) * 2 - 1, -(clientY / height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    for (const [obj, id] of pickables()) {
-      if (ray.intersectObject(obj, true).length) return id;
+    if (keys) {
+      const k = ray.intersectObjects(keyMeshes, false)[0];
+      if (k) return k.object.userData.pickId;
+    }
+    const hits = ray.intersectObjects([...proxies, interactive.guitar.group, interactive.ball], true);
+    for (const h of hits) {
+      let o = h.object;
+      while (o && !o.userData.pickId) o = o.parent;
+      if (o) return o.userData.pickId;
     }
     return null;
   }

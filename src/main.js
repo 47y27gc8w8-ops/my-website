@@ -204,23 +204,31 @@ function spotAction(btn) {
   if (dest && stopIndex[dest] !== stop) return goTo(stopIndex[dest], { focusPanel: true });
   goTo(stop, { focusPanel: true });
 }
+function showTip(text, x, y) {
+  tip.textContent = text;
+  tip.style.left = `${x}px`;
+  tip.style.top = `${y}px`;
+  tip.classList.add('is-shown');
+}
+function hideTip() { tip.classList.remove('is-shown'); }
 function spotHover(btn) {
   const id = btn.dataset.hotspot;
   const stop = +btn.closest('.stop').dataset.stop;
   if (id === 'strings') engine?.shimmer();
   if (id === 'ball' && stop === stopIndex.handball) engine?.bounce();
-  const r = btn.getBoundingClientRect();
-  tip.textContent = btn.getAttribute('aria-label');
-  tip.style.left = `${r.left + r.width / 2}px`;
-  tip.style.top = `${r.top + r.height / 2}px`;
-  tip.classList.add('is-shown');
 }
 spots.forEach((b) => {
   b.addEventListener('click', () => spotAction(b));
-  b.addEventListener('pointerenter', () => spotHover(b));
-  b.addEventListener('focus', () => spotHover(b));
-  b.addEventListener('pointerleave', () => tip.classList.remove('is-shown'));
-  b.addEventListener('blur', () => tip.classList.remove('is-shown'));
+  // keyboard focus: the invisible hotspot shows its focus ring and its label
+  b.addEventListener('focus', () => {
+    spotHover(b);
+    const r = b.getBoundingClientRect();
+    showTip(b.getAttribute('aria-label'), r.left + r.width / 2, r.top + r.height / 2);
+  });
+  b.addEventListener('blur', hideTip);
+  b.addEventListener('pointerenter', (e) => { spotHover(b); showTip(b.getAttribute('aria-label'), e.clientX, e.clientY); });
+  b.addEventListener('pointermove', (e) => showTip(b.getAttribute('aria-label'), e.clientX, e.clientY));
+  b.addEventListener('pointerleave', hideTip);
 });
 
 function placeHotspots() {
@@ -237,25 +245,35 @@ function placeHotspots() {
   }
 }
 
-// pointer on the 3D objects themselves
+// pointer on the 3D objects themselves: hovering shows the object's label,
+// clicking does what its (invisible) hotspot does
 const canvas = $('.room__canvas');
 let hoverId = null;
+function buttonFor(id) {
+  if (!id || current < 0) return null;
+  const here = sections[current];
+  if (id === 'guitar' && current === stopIndex.music) id = 'strings';
+  return here.querySelector(`.hotspot[data-hotspot="${id}"]`)
+    || sections[stopIndex.room].querySelector(`.hotspot[data-hotspot="${id}"]`);
+}
 function onPointer(e, click) {
-  if (!engine || e.target.closest('.panel, .hotspot, .site-header, .dots')) return;
-  const id = engine.pick(e.clientX, e.clientY);
-  document.body.style.cursor = id && (id.startsWith('key:') ? current === stopIndex.skills : true) ? 'pointer' : '';
-  if (click) {
-    if (id?.startsWith('key:') && current === stopIndex.skills) {
-      const btn = keyButtons.find((b) => b.dataset.key === id.slice(4));
-      btn && selectKey(btn);
-    } else if (id === 'guitar') current === stopIndex.music ? engine.shimmer() : goTo(stopIndex.music);
-    else if (id === 'ball') current === stopIndex.handball ? engine.bounce() : goTo(stopIndex.handball);
+  if (!engine || !html.classList.contains('mode-room')) return;
+  if (e.target.closest('.panel, .hotspot, .site-header, .dots')) { if (!click && hoverId) { hoverId = null; hideTip(); document.body.style.cursor = ''; } return; }
+  const id = engine.pick(e.clientX, e.clientY, { keys: current === stopIndex.skills });
+  if (id?.startsWith('key:')) {
+    document.body.style.cursor = 'pointer';
+    if (click) { const btn = keyButtons.find((b) => b.dataset.key === id.slice(4)); btn && selectKey(btn); }
+    else showTip(`${id.slice(4) === 'SPACE' ? 'Spacebar' : id.slice(4)}: ${keyButtons.find((b) => b.dataset.key === id.slice(4))?.getAttribute('aria-label').split(': ')[1] ?? ''}`, e.clientX, e.clientY);
+    hoverId = id;
     return;
   }
+  const btn = buttonFor(id);
+  document.body.style.cursor = btn ? 'pointer' : '';
+  if (click) { if (btn) spotAction(btn); return; }
+  if (btn) showTip(btn.getAttribute('aria-label'), e.clientX, e.clientY); else hideTip();
   if (id !== hoverId) {
     hoverId = id;
-    if (id === 'guitar' && current === stopIndex.music) engine.shimmer();
-    if (id === 'ball' && current === stopIndex.handball) engine.bounce();
+    if (btn) spotHover(btn);
   }
 }
 addEventListener('pointermove', (e) => e.pointerType === 'mouse' && onPointer(e, false), { passive: true });
