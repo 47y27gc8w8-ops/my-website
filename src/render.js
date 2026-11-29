@@ -3,6 +3,8 @@ import {
   person, stops, room, about, keycaps, skills, work, interests, music, handball, contact, yearsSince,
 } from './content.js';
 
+const formAction = contact.formspreeId ? ` action="https://formspree.io/f/${contact.formspreeId}" method="POST"` : '';
+
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -26,13 +28,14 @@ const contactActions = (prefix) => `
   <p class="copy-status sr-only" role="status" aria-live="polite" id="${prefix}-copy-status"></p>`;
 
 const contactForm = (prefix) => `
-  <form class="contact-form" data-demo-form novalidate>
+  <form class="contact-form" data-contact-form${formAction} novalidate>
     <div class="field"><label for="${prefix}-name">Name</label>
       <input id="${prefix}-name" name="name" type="text" autocomplete="name" required></div>
     <div class="field"><label for="${prefix}-email">Email</label>
       <input id="${prefix}-email" name="email" type="email" autocomplete="email" required></div>
     <div class="field"><label for="${prefix}-message">Message</label>
       <textarea id="${prefix}-message" name="message" rows="4" required></textarea></div>
+    <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" class="sr-only" aria-hidden="true">
     <button class="btn btn--primary" type="submit">Send message</button>
     <p class="form-note" data-form-note role="status" aria-live="polite" hidden></p>
   </form>`;

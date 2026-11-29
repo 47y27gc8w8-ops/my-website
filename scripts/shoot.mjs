@@ -15,7 +15,7 @@ const server = createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';
   try {
-    const body = await readFile(join('dist', p));
+    const body = await readFile(join(process.env.DIST || 'dist', p));
     res.writeHead(200, { 'content-type': types[extname(p)] || 'application/octet-stream' });
     res.end(body);
   } catch { res.writeHead(404); res.end(); }
@@ -330,7 +330,34 @@ async function hover() {
   await m.ctx.close();
 }
 
+async function form() {
+  for (const mode of (process.env.FORM_MODES || 'demo').split(',')) {
+    const { ctx, page } = await open('iphone17pro');
+    let hit = 0;
+    await page.route('https://formspree.io/**', (route) => {
+      hit++;
+      route.fulfill(mode === 'ok'
+        ? { status: 200, contentType: 'application/json', body: '{"ok":true}' }
+        : { status: 404, contentType: 'application/json', body: '{"error":"Form not found"}' });
+    });
+    await toStop(page, 7);
+    await page.click('.stop--contact button[type="submit"]');
+    log.push(`[form ${mode}] empty submit → "${(await page.textContent('.stop--contact [data-form-note]')).trim()}"`);
+    await page.fill('#s-name', 'Test Person');
+    await page.fill('#s-email', 'test@example.com');
+    await page.fill('#s-message', 'Hello Luca');
+    await page.click('.stop--contact button[type="submit"]');
+    await settle(page, 600);
+    const note = (await page.textContent('.stop--contact [data-form-note]')).trim();
+    const nameLeft = await page.inputValue('#s-name');
+    log.push(`[form ${mode}] requests to Formspree: ${hit}, note: "${note}", name field after: "${nameLeft}"`);
+    await page.screenshot({ path: `${OUT}/iphone17pro-form-${mode}.png`, fullPage: false });
+    await ctx.close();
+  }
+}
+
 const jobs = {
+  form,
   hover,
   adaptive,
   bench,

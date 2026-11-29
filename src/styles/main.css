@@ -259,6 +259,8 @@ html.mode-room { scroll-snap-type: y proximity; }
 .contact-form .btn { justify-self: start; }
 .form-note { margin: 0; padding: 12px 14px; border-radius: 8px; background: rgba(11, 10, 20, 0.85); border-left: 3px solid var(--pink); font-size: 0.9375rem; }
 .form-note a { overflow-wrap: anywhere; }
+.form-note.is-ok { border-left-color: var(--cyan); }
+.contact-form .btn:disabled { opacity: 0.6; cursor: progress; }
 .contact-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
 .contact-actions .btn { font-size: 0.875rem; padding: 0 14px; }
 .btn.is-copied { border-color: var(--cyan); box-shadow: var(--glow-cyan); }

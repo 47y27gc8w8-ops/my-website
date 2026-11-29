@@ -1,4 +1,4 @@
-import { stops, work, person, yearsSince } from './content.js';
+import { stops, work, person, contact, yearsSince } from './content.js';
 import { renderStops, oledCard } from './render.js';
 
 const html = document.documentElement;
@@ -46,21 +46,48 @@ $$('[data-copy-email]').forEach((btn) => {
   });
 });
 
-// demo contact form: never sends, says so clearly
-$$('[data-demo-form]').forEach((form) => {
+// contact form: sends through Formspree when contact.formspreeId is set, otherwise says
+// clearly that it can't send yet. Either way there is an email link as a fallback.
+$$('[data-contact-form]').forEach((form) => {
   const note = $('[data-form-note]', form);
-  form.addEventListener('submit', (e) => {
+  const submit = $('button[type="submit"]', form);
+  const mailLink = (d) => {
+    const subject = encodeURIComponent(`Message from ${d.get('name')}`);
+    const body = encodeURIComponent(`${d.get('message')}\n\n${d.get('name')} (${d.get('email')})`);
+    return `<a href="mailto:${person.email}?subject=${subject}&amp;body=${body}">Send it by email</a>`;
+  };
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     note.hidden = false;
+    note.classList.remove('is-ok');
     if (!form.checkValidity()) {
       note.textContent = 'Please fill in your name, a valid email address and a message.';
       form.querySelector(':invalid')?.focus();
       return;
     }
     const d = new FormData(form);
-    const subject = encodeURIComponent(`Message from ${d.get('name')}`);
-    const body = encodeURIComponent(`${d.get('message')}\n\n${d.get('name')} (${d.get('email')})`);
-    note.innerHTML = `Your message was <strong>not sent</strong>: this form is a demo and doesn’t send yet. A backend is planned on the branch <code>3-add-backend-to-contactform</code>. <a href="mailto:${person.email}?subject=${subject}&amp;body=${body}">Send it by email instead</a>.`;
+    if (!contact.formspreeId) {
+      note.innerHTML = `Your message was <strong>not sent</strong>: ${contact.demoNote} ${mailLink(d)}.`;
+      return;
+    }
+    submit.disabled = true;
+    note.textContent = 'Sending…';
+    try {
+      const res = await fetch(`https://formspree.io/f/${contact.formspreeId}`, {
+        method: 'POST',
+        body: d,
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      form.reset();
+      note.classList.add('is-ok');
+      note.textContent = contact.sentNote;
+    } catch (err) {
+      console.warn('Contact form failed:', err);
+      note.innerHTML = `${contact.errorNote} ${mailLink(d)}.`;
+    } finally {
+      submit.disabled = false;
+    }
   });
 });
 

@@ -183,8 +183,13 @@ export const handball = {
 export const contact = {
   title: 'Let’s connect.',
   text: 'Send a short message if you have a question, a project idea, or something useful to discuss.',
-  demoNote:
-    'This form doesn’t send messages yet. A backend is planned on the branch 3-add-backend-to-contactform. Until then, please email me directly.',
+  // Formspree form ID (the part after formspree.io/f/). Create the form at https://formspree.io
+  // with admin@luca-greutert.ch as recipient and paste its ID here. While it is empty, the
+  // form says that it can't send yet and offers an email link instead.
+  formspreeId: '',
+  demoNote: 'This form can’t send messages yet. Please email me directly instead.',
+  sentNote: 'Thanks! Your message was sent. I’ll get back to you by email.',
+  errorNote: 'Sorry, your message could not be sent. Please try again later or email me directly.',
   footer: '© Luca Greutert · Made in Switzerland',
 };
 

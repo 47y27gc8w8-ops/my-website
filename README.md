@@ -73,6 +73,23 @@ d node scripts/measure-load.mjs http://localhost:8080 desktop   # first-load byt
 
 `ONLY=stops,reading` limits `shoot.mjs` to some jobs. `ONLY=og` re-renders `public/og-room.jpg`.
 
+## Contact form (Formspree)
+
+1. Sign in at https://formspree.io, create a form, and set its email to `admin@luca-greutert.ch`.
+2. Copy the form ID: the part after `https://formspree.io/f/` in its endpoint.
+3. Set it in `src/content.js` (`contact.formspreeId: 'xxxxxxxx'`), then commit and push.
+4. Send one test message from the live site and confirm it in the Formspree dashboard. The
+   first submission from a new domain may need confirming by email.
+
+The form posts with `fetch` (and as a plain HTML form without JavaScript), uses a hidden
+`_gotcha` honeypot field against spam, and falls back to an email link if sending fails.
+
+## Deploy: live site (GitHub Pages)
+
+`.github/workflows/deploy.yml` builds the site and publishes `dist/` to GitHub Pages on every
+push to `master`. The custom domain comes from `public/CNAME` (`www.luca-greutert.ch`).
+One-time setup: repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
 ## Deploy (preview on h0melab)
 
 The preview is the static `dist/` folder, served by `nginx:alpine` through Docker Compose on
@@ -105,8 +122,8 @@ and its DNS (`CNAME`) are untouched.
 - Adaptive quality: if frames during scrolling run slower than about 40 fps, the room switches
   itself to light rendering (no shadows, reflections or bloom, lower resolution).
   Dev switches: `?off=env,shadow,physical,halo,adaptive`.
-- The contact form is a demo. It does not send; on submit it says so and offers an email link.
-  A backend is planned on branch `3-add-backend-to-contactform`.
+- The contact form sends through [Formspree](https://formspree.io) once a form ID is set (see
+  below). Without one it says that it can't send yet and offers an email link.
 
 ## Asset credits
 
