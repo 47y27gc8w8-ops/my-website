@@ -1,0 +1,25 @@
+{
+  "name": "luca-greutert-room",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host --port 4173",
+    "assets": "node scripts/prepare-assets.mjs",
+    "shoot": "node scripts/shoot.mjs",
+    "contrast": "node scripts/contrast.mjs",
+    "measure": "node scripts/measure-load.mjs"
+  },
+  "dependencies": {
+    "three": "^0.171.0"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.1.0",
+    "@fontsource/space-grotesk": "^5.1.0",
+    "@playwright/test": "1.65.1",
+    "sharp": "^0.33.5",
+    "vite": "^6.0.0"
+  }
+}

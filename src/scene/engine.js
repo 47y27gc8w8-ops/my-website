@@ -1,0 +1,242 @@
+import {
+  WebGLRenderer, Scene, PerspectiveCamera, Vector3, Color, ACESFilmicToneMapping, SRGBColorSpace,
+  Raycaster, Vector2, WebGLRenderTarget, HalfFloatType, Fog,
+} from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { buildRoom, anchors } from './room.js';
+
+const v = (x, y, z) => new Vector3(x, y, z);
+
+// Camera poses per stop. `shift` moves the framed object on screen (fraction of the
+// viewport, x right / y up) so it sits beside the overlay panel, not under it.
+const POSES = {
+  desktop: [
+    { pos: v(0.55, 1.62, 3.0), tgt: v(-0.25, 1.05, -1.8), fov: 52, shift: [0, 0.06] },
+    { pos: v(0.42, 1.14, -1.42), tgt: anchors.laptop, fov: 38, shift: [0.2, 0] },
+    { pos: v(0.31, 1.45, -1.36), tgt: v(0.25, 0.79, -1.86), fov: 38, shift: [0.19, 0] },
+    { pos: v(-0.33, 1.38, -1.62), tgt: v(-0.44, 0.78, -2.0), fov: 40, shift: [-0.2, 0] },
+    { pos: v(-0.2, 1.4, 1.0), tgt: v(-1.95, 0.5, -1.35), fov: 46, shift: [0.17, 0] },
+    { pos: v(-0.55, 1.05, -0.3), tgt: v(-1.78, 0.55, -1.92), fov: 42, shift: [-0.2, 0] },
+    { pos: v(-0.55, 0.8, 0.7), tgt: v(-2.75, 0.6, -0.95), fov: 46, shift: [0.17, 0] },
+    { pos: v(0.86, 1.14, -1.6), tgt: v(0.98, 0.79, -1.94), fov: 38, shift: [-0.2, 0] },
+  ],
+  // portrait framing: further back, wider lens, object in the upper part of the screen
+  mobile: [
+    { pos: v(0.3, 1.75, 3.6), tgt: v(-0.35, 1.15, -1.9), fov: 72, shift: [0, 0.2] },
+    { pos: v(0.3, 1.2, -1.25), tgt: v(0.25, 0.88, -2.15), fov: 62, shift: [0, 0.22] },
+    { pos: v(0.27, 1.58, -1.3), tgt: v(0.25, 0.79, -1.86), fov: 62, shift: [0, 0.24] },
+    { pos: v(-0.42, 1.45, -1.48), tgt: v(-0.44, 0.78, -2.0), fov: 60, shift: [0, 0.24] },
+    { pos: v(-0.7, 1.45, 1.35), tgt: v(-2.0, 0.45, -1.4), fov: 68, shift: [0, 0.22] },
+    { pos: v(-0.7, 1.2, 0.15), tgt: v(-1.75, 0.62, -1.9), fov: 66, shift: [0, 0.2] },
+    { pos: v(-0.6, 0.9, 0.7), tgt: v(-2.75, 0.62, -0.95), fov: 72, shift: [0, 0.24] },
+    { pos: v(0.95, 1.32, -1.45), tgt: v(0.98, 0.79, -1.94), fov: 60, shift: [0, 0.24] },
+  ],
+};
+
+const smootherstep = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+
+export async function createEngine(canvas, { reducedMotion, onFirstFrame, onFrame, onContextLost }) {
+  const mobile = matchMedia('(max-width: 767.98px)').matches;
+  const dprCap = mobile ? 1.5 : 2;
+
+  // canvas textures use the web fonts; wait for them (but never longer than 1.5 s)
+  await Promise.race([
+    Promise.all([document.fonts.load('700 40px "Space Grotesk"'), document.fonts.load('600 26px Inter')]),
+    new Promise((r) => setTimeout(r, 1500)),
+  ]).catch(() => {});
+
+  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, dprCap));
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  renderer.outputColorSpace = SRGBColorSpace;
+
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); onContextLost?.(); });
+
+  const scene = new Scene();
+  scene.background = new Color('#0b0a14');
+  scene.fog = new Fog('#0b0a14', 6, 11);
+  const { root, interactive } = buildRoom({ mobile });
+  scene.add(root);
+
+  const camera = new PerspectiveCamera(50, 1, 0.03, 30);
+  const poses = mobile ? POSES.mobile : POSES.desktop;
+
+  /* ---------------- post-processing (desktop only): one cheap half-resolution bloom */
+  let composer = null;
+  if (!mobile) {
+    const rt = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
+    composer = new EffectComposer(renderer, rt);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(new Vector2(256, 256), 0.55, 0.45, 0.92);
+    const setBloomSize = bloom.setSize.bind(bloom);
+    bloom.setSize = (w, h) => setBloomSize(Math.max(1, w / 2), Math.max(1, h / 2));
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+  }
+
+  /* ---------------- state */
+  let progress = 0;
+  let width = 1, height = 1;
+  let frameQueued = false;
+  let firstFrame = true;
+  const anims = new Set(); // functions (t) => boolean (true = keep running)
+
+  function resize() {
+    width = canvas.clientWidth || innerWidth;
+    height = canvas.clientHeight || innerHeight;
+    renderer.setSize(width, height, false);
+    composer?.setPixelRatio(renderer.getPixelRatio());
+    composer?.setSize(width, height);
+    camera.aspect = width / height;
+    invalidate();
+  }
+
+  const tmpPos = new Vector3(), tmpTgt = new Vector3(), lift = new Vector3();
+  function applyCamera() {
+    let p = Math.max(0, Math.min(poses.length - 1, progress));
+    if (reducedMotion()) p = Math.round(p);
+    const i = Math.min(Math.floor(p), poses.length - 2);
+    const t = smootherstep(Math.min(1, p - i));
+    const a = poses[i], b = poses[i + 1];
+    tmpPos.lerpVectors(a.pos, b.pos, t);
+    tmpTgt.lerpVectors(a.tgt, b.tgt, t);
+    // arc up and back between stops so the camera never cuts through furniture
+    const dist = a.pos.distanceTo(b.pos);
+    lift.set(0, 0.35, 0.45).multiplyScalar(Math.sin(Math.PI * t) * Math.min(1, dist / 1.5));
+    tmpPos.add(lift);
+    camera.position.copy(tmpPos);
+    camera.lookAt(tmpTgt);
+    camera.fov = a.fov + (b.fov - a.fov) * t;
+    const sx = a.shift[0] + (b.shift[0] - a.shift[0]) * t;
+    const sy = a.shift[1] + (b.shift[1] - a.shift[1]) * t;
+    camera.setViewOffset(width, height, -sx * width, sy * height, width, height);
+    camera.updateProjectionMatrix();
+  }
+
+  function render(now) {
+    frameQueued = false;
+    let running = false;
+    for (const a of anims) { if (a(now)) running = true; else anims.delete(a); }
+    applyCamera();
+    if (composer) composer.render(); else renderer.render(scene, camera);
+    onFrame?.();
+    if (firstFrame) { firstFrame = false; onFirstFrame?.(); }
+    if (running) invalidate();
+  }
+
+  function invalidate() {
+    if (frameQueued) return;
+    frameQueued = true;
+    requestAnimationFrame(render);
+  }
+
+  /* ---------------- projection for HTML hotspots */
+  const proj = new Vector3();
+  function project(name) {
+    const p = anchors[name] || (name === 'ball' ? interactive.ball.position : null);
+    if (!p) return null;
+    proj.copy(name === 'ball' ? interactive.ball.position : p).project(camera);
+    if (proj.z > 1) return null;
+    return { x: (proj.x * 0.5 + 0.5) * width, y: (-proj.y * 0.5 + 0.5) * height };
+  }
+
+  /* ---------------- interactions */
+  function pressKey(label) {
+    const keys = interactive.keys;
+    for (const k of Object.values(keys)) k.userData.top.emissiveIntensity = mobile ? 0.8 : 1.1;
+    const key = keys[label];
+    if (!key) return invalidate();
+    key.userData.top.emissiveIntensity = mobile ? 2 : 3.2;
+    if (reducedMotion()) return invalidate();
+    const t0 = performance.now();
+    anims.add((now) => {
+      const t = (now - t0) / 220;
+      key.position.y = key.userData.baseY - Math.sin(Math.min(1, t) * Math.PI) * 0.004;
+      return t < 1;
+    });
+    invalidate();
+  }
+
+  let shimmerUntil = 0;
+  function shimmer() {
+    if (reducedMotion()) return;
+    const mat = interactive.guitar.stringMat;
+    const start = performance.now();
+    const already = shimmerUntil > start;
+    shimmerUntil = start + 1600;
+    if (already) return;
+    anims.add((now) => {
+      const left = shimmerUntil - now;
+      mat.uniforms.uTime.value = (now - start) / 1000;
+      mat.uniforms.uAmp.value = Math.max(0, Math.min(1, left / 600));
+      return left > 0;
+    });
+    invalidate();
+  }
+
+  let bouncing = false;
+  function bounce() {
+    if (reducedMotion() || bouncing) return;
+    bouncing = true;
+    const ball = interactive.ball, sh = interactive.ballShadow;
+    const y0 = anchors.ball.y, t0 = performance.now(), dur = 950;
+    anims.add((now) => {
+      const t = Math.min(1, (now - t0) / dur);
+      // one big hop, then a small settle hop
+      const h = t < 0.7 ? Math.sin((t / 0.7) * Math.PI) * 0.32 : Math.sin(((t - 0.7) / 0.3) * Math.PI) * 0.05;
+      ball.position.y = y0 + h;
+      const squash = h < 0.01 && t > 0.02 && t < 0.98 ? 0.9 : 1;
+      ball.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
+      ball.rotation.z -= 0.05;
+      const k = 1 - h * 1.6;
+      sh.scale.set(k, k, 1);
+      sh.material.opacity = 0.85 * k;
+      if (t >= 1) { ball.position.y = y0; ball.scale.set(1, 1, 1); sh.scale.set(1, 1, 1); sh.material.opacity = 0.85; bouncing = false; }
+      return t < 1;
+    });
+    invalidate();
+  }
+
+  function showProject(project) {
+    interactive.notebookTex.userData.draw(project);
+    invalidate();
+  }
+
+  /* ---------------- pointer picking on the 3D objects */
+  const ray = new Raycaster();
+  const ndc = new Vector2();
+  const pickables = () => [
+    ...Object.values(interactive.keys).map((o) => [o, `key:${o.userData.label}`]),
+    [interactive.guitar.group, 'guitar'],
+    [interactive.ball, 'ball'],
+  ];
+  function pick(clientX, clientY) {
+    ndc.set((clientX / width) * 2 - 1, -(clientY / height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    for (const [obj, id] of pickables()) {
+      if (ray.intersectObject(obj, true).length) return id;
+    }
+    return null;
+  }
+
+  // keep the camera stable on load
+  resize();
+  addEventListener('resize', resize);
+
+  return {
+    mobile,
+    setProgress(p) { if (p !== progress) { progress = p; invalidate(); } },
+    invalidate,
+    project,
+    pressKey,
+    shimmer,
+    bounce,
+    showProject,
+    pick,
+    info: () => renderer.info.render,
+  };
+}
