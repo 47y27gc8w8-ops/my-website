@@ -1,7 +1,11 @@
 # Dependencies
 node_modules/
-/package-lock.json
-/yarn.lock
+
+# Build output and local check artefacts
+dist/
+.shots/
+screenshots/
+.taste-skill/
 
 # IDE
 .vscode/
