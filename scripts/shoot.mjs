@@ -338,7 +338,7 @@ async function form() {
       hit++;
       route.fulfill(mode === 'ok'
         ? { status: 200, contentType: 'application/json', body: '{"ok":true}' }
-        : { status: 404, contentType: 'application/json', body: '{"error":"Form not found"}' });
+        : { status: 422, contentType: 'application/json', body: '{"errors":[{"field":"email","code":"TYPE_EMAIL","message":"should be an email"}]}' });
     });
     await toStop(page, 7);
     await page.click('.stop--contact button[type="submit"]');

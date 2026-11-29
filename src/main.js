@@ -78,13 +78,19 @@ $$('[data-contact-form]').forEach((form) => {
         body: d,
         headers: { Accept: 'application/json' },
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        // Formspree explains rejected submissions, e.g. { errors: [{ field: 'email', message: '…' }] }
+        const data = await res.json().catch(() => ({}));
+        const detail = (data.errors || []).map((x) => x.message).filter(Boolean).join(' ');
+        throw Object.assign(new Error(`HTTP ${res.status}`), { detail });
+      }
       form.reset();
       note.classList.add('is-ok');
       note.textContent = contact.sentNote;
     } catch (err) {
       console.warn('Contact form failed:', err);
-      note.innerHTML = `${contact.errorNote} ${mailLink(d)}.`;
+      const why = err.detail ? ` (${err.detail.replace(/[<>&]/g, '')})` : '';
+      note.innerHTML = `${contact.errorNote}${why} ${mailLink(d)}.`;
     } finally {
       submit.disabled = false;
     }

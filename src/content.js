@@ -186,7 +186,7 @@ export const contact = {
   // Formspree form ID (the part after formspree.io/f/). Create the form at https://formspree.io
   // with admin@luca-greutert.ch as recipient and paste its ID here. While it is empty, the
   // form says that it can't send yet and offers an email link instead.
-  formspreeId: '',
+  formspreeId: 'mdegrnlp',
   demoNote: 'This form can’t send messages yet. Please email me directly instead.',
   sentNote: 'Thanks! Your message was sent. I’ll get back to you by email.',
   errorNote: 'Sorry, your message could not be sent. Please try again later or email me directly.',
