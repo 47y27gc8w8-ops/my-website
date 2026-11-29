@@ -9,7 +9,7 @@ and each object holds one section of the site as an HTML overlay.
 | 1 | The whole room, "LUCA" neon sign | Intro |
 | 2 | Laptop | Home / About |
 | 3 | Mechanical keyboard | Skills (press a keycap) |
-| 4 | Open notebook | Work (carousel of 7 projects) |
+| 4 | Open notebook | Work (carousel of 8 projects) |
 | 5 | Guitar and handball together | Interests |
 | 6 | Electric guitar, amp, LED strip | Music |
 | 7 | Handball and jersey | Handball |

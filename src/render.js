@@ -38,7 +38,7 @@ const contactForm = (prefix) => `
   </form>`;
 
 const projectBody = (p, i, prefix) => `
-  <p class="project__meta"><span class="project__cat">${esc(p.category)}</span><span class="status status--${p.status.toLowerCase().replace(/\s+/g, '-')}">${esc(p.status)}</span></p>
+  <p class="project__meta"><span class="project__cat">${esc(p.category)}</span><span class="status status--${p.status.toLowerCase().replace(/[^a-z0-9]+/g, '-')}">${esc(p.status)}</span></p>
   <h3 class="project__title">${esc(p.title)}</h3>
   <p>${esc(p.text)}</p>
   <ul class="tags" role="list" aria-label="Tags">${p.tags.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>

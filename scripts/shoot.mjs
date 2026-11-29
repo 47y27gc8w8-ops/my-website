@@ -221,7 +221,22 @@ async function og() {
   await ctx.close();
 }
 
+async function slides(kind) {
+  const { ctx, page } = await open(kind);
+  await toStop(page, 3);
+  const n = await page.locator('[data-slide]').count();
+  for (let k = 0; k < n; k++) {
+    await page.click('.slide:not([hidden]) summary');
+    await settle(page, 400);
+    await page.screenshot({ path: `${OUT}/${kind}-work-slide${k + 1}.png` });
+    await page.click('[data-next]');
+  }
+  log.push(`[${kind}] ${n} work slides, counter after wrap: ${await page.textContent('.carousel__count')}`);
+  await ctx.close();
+}
+
 const jobs = {
+  slides: async () => { await slides('desktop'); await slides('iphone17pro'); },
   idle,
   og,
   stops: async () => { for (const k of ['desktop', 'mobile', 'iphone17pro']) await shootStops(k); },
