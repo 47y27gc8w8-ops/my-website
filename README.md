@@ -98,7 +98,13 @@ and its DNS (`CNAME`) are untouched.
 - Phones (<768 px): portrait camera positions, overlays as bottom sheets, no bloom or area-light
   reflections, device pixel ratio capped at 1.5 (2 on desktop), 44 px minimum tap targets.
 - The scene renders only when something changes (scroll, resize, an animation). It draws about
-  100 draw calls in the overview. Bloom runs at half resolution, desktop only.
+  120 draw calls and 20k triangles in the overview. Bloom runs at half resolution, desktop only.
+- Desktop extras: reflections from a small environment map of the room's own neon (prefiltered
+  once), clear-coat on the guitar, varied floor gloss, and soft lamp shadows computed once and
+  only updated while something moves. Phones skip all of these.
+- Adaptive quality: if frames during scrolling run slower than about 40 fps, the room switches
+  itself to light rendering (no shadows, reflections or bloom, lower resolution).
+  Dev switches: `?off=env,shadow,physical,halo,adaptive`.
 - The contact form is a demo. It does not send; on submit it says so and offers an email link.
   A backend is planned on branch `3-add-backend-to-contactform`.
 

@@ -300,3 +300,62 @@ export function floorTexture() {
   t.repeat.set(3, 3);
   return t;
 }
+
+/* Guitar finish: magenta-to-black sunburst. */
+export function sunburstTexture() {
+  const [c, g] = canvas(512, 512);
+  const grd = g.createRadialGradient(256, 300, 20, 256, 280, 300);
+  grd.addColorStop(0, '#d94aa6');
+  grd.addColorStop(0.45, '#8a1f68');
+  grd.addColorStop(0.8, '#2a0a24');
+  grd.addColorStop(1, '#0b0410');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 512, 512);
+  // faint wood grain under the lacquer
+  g.globalAlpha = 0.06;
+  g.strokeStyle = '#000';
+  for (let y = 0; y < 512; y += 7) { g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(170, y + 6, 340, y - 6, 512, y + 3); g.stroke(); }
+  return tex(c);
+}
+
+/* Floor gloss: each board has its own roughness, the seams are matte. */
+export function floorRoughnessTexture() {
+  const [c, g] = canvas(512, 512);
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 512, 512);
+  const r = rng(11);
+  for (let y = 0; y < 512; y += 64) {
+    for (let x = (y / 64) % 2 ? -120 : 0; x < 512; x += 240) {
+      const v = 95 + Math.floor(r() * 70);
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fillRect(x + 2, y + 2, 236, 60);
+    }
+  }
+  const t = new CanvasTexture(c);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.repeat.set(3, 3);
+  return t;
+}
+
+/* Soft round glow for halos behind neon (used with additive blending). */
+export function glowTexture() {
+  const [c, g] = canvas(256, 256);
+  const grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 256, 256);
+  return new CanvasTexture(c);
+}
+
+/* Light cone: bright at the bulb, fading towards the desk. */
+export function coneTexture() {
+  const [c, g] = canvas(8, 256);
+  const grd = g.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 8, 256);
+  return new CanvasTexture(c);
+}

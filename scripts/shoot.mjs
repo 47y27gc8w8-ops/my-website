@@ -21,7 +21,9 @@ const server = createServer(async (req, res) => {
   } catch { res.writeHead(404); res.end(); }
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const URL_ = `http://127.0.0.1:${server.address().port}/`;
+const BASE = `http://127.0.0.1:${server.address().port}/`;
+// stills keep full quality: the adaptive downgrade would trigger in slow software GL
+const URL_ = BASE + '?off=adaptive';
 await mkdir(OUT, { recursive: true });
 
 const browser = await chromium.launch({
@@ -235,7 +237,36 @@ async function slides(kind) {
   await ctx.close();
 }
 
+async function bench() {
+  for (const kind of ['desktop', 'iphone17pro']) {
+    const { ctx, page } = await open(kind);
+    if (process.env.OFF !== undefined) { await page.goto(BASE + '?off=adaptive,' + process.env.OFF); await page.waitForFunction(() => window.__room); await settle(page, 1200); }
+    for (const i of [0, 2, 5]) {
+      await toStop(page, i);
+      const r = await page.evaluate(() => window.__room.bench(20));
+      log.push(`[bench ${process.env.OFF ?? ''} ${kind}] stop ${i + 1}: ${r.msPerFrame} ms/frame (software GL), ${r.calls} draw calls, ${r.tris} triangles`);
+    }
+    await ctx.close();
+  }
+}
+
+async function adaptive() {
+  const ctx = await browser.newContext(VIEWPORTS.desktop);
+  const page = await ctx.newPage();
+  await page.goto(BASE);
+  await page.waitForFunction(() => window.__room);
+  await settle(page, 1000);
+  const before = await page.evaluate(() => window.__room.quality());
+  await page.evaluate(() => document.querySelector('[data-dot="5"]').click()); // smooth flight across 5 stops
+  for (let k = 0; k < 6; k++) { await settle(page, 2000); log.push(`[adaptive] t+${2 * (k + 1)}s samples=${await page.evaluate(() => window.__room._samples())} quality=${await page.evaluate(() => window.__room.quality())} scrollY=${await page.evaluate(() => scrollY)}`); }
+  log.push(`[adaptive] software GL: quality ${before} → ${await page.evaluate(() => window.__room.quality())}`);
+  await page.screenshot({ path: `${OUT}/desktop-adaptive-light.png` });
+  await ctx.close();
+}
+
 const jobs = {
+  adaptive,
+  bench,
   slides: async () => { await slides('desktop'); await slides('iphone17pro'); },
   idle,
   og,

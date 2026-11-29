@@ -1,6 +1,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Vector3, Color, ACESFilmicToneMapping, SRGBColorSpace,
-  Raycaster, Vector2, WebGLRenderTarget, HalfFloatType, Fog,
+  Raycaster, Vector2, WebGLRenderTarget, HalfFloatType, Fog, PMREMGenerator, Mesh, BoxGeometry, PlaneGeometry,
+  MeshBasicMaterial, BackSide, PCFSoftShadowMap,
 } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -40,6 +41,7 @@ const smootherstep = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 
 export async function createEngine(canvas, { reducedMotion, onFirstFrame, onFrame, onContextLost }) {
   const mobile = matchMedia('(max-width: 767.98px)').matches;
+  const off = new URLSearchParams(location.search).get('off')?.split(',') ?? []; // dev: ?off=env,shadow,vignette
   const dprCap = mobile ? 1.5 : 2;
 
   // canvas textures use the web fonts; wait for them (but never longer than 1.5 s)
@@ -62,6 +64,44 @@ export async function createEngine(canvas, { reducedMotion, onFirstFrame, onFram
   const { root, interactive } = buildRoom({ mobile });
   scene.add(root);
 
+  // Reflections: a tiny stand-in of the room (dark box + its neon panels), prefiltered once.
+  const pmrem = new PMREMGenerator(renderer);
+  const envScene = new Scene();
+  envScene.add(new Mesh(new BoxGeometry(6, 2.8, 5), new MeshBasicMaterial({ color: '#0d0b18', side: BackSide })));
+  const panel = (w, h, color, k, x, y, z, ry = 0) => {
+    const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color: new Color(color).multiplyScalar(k) }));
+    m.position.set(x, y, z); m.rotation.y = ry; envScene.add(m);
+  };
+  panel(1.2, 0.35, '#ff2bd6', 2.5, -0.25, 0.4, -2.45);      // LUCA sign
+  panel(1.5, 0.08, '#ff2bd6', 3, -2.05, -0.2, -2.45);      // LED strip
+  panel(0.4, 0.25, '#00e5ff', 1.6, 0.25, -0.5, -2.2);      // laptop screen
+  panel(0.7, 0.48, '#2a6c88', 0.8, 1.15, 0.35, -2.45);     // mountain print
+  panel(2.6, 0.6, '#5a4ab0', 0.35, 0, 1.2, 2.45, Math.PI); // soft fill from the open side
+  // phones: no reflections (and no env map cost)
+  if (!mobile && !off.includes('env')) scene.environment = pmrem.fromScene(envScene, 0.02).texture;
+  scene.environmentIntensity = mobile ? 0.5 : 0.7;
+  pmrem.dispose();
+
+  // Soft shadows (desktop): rendered once, and again only while something moves.
+  if (!mobile && !off.includes('shadow')) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (m.isMeshBasicMaterial || m.isShaderMaterial || m.transparent || m.userData.noShadow) return;
+      o.castShadow = true;
+      o.receiveShadow = true;
+    });
+  }
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) for (const k of ['map', 'roughnessMap', 'emissiveMap']) if (m[k]) m[k].anisotropy = Math.min(8, maxAniso);
+  });
+
   const camera = new PerspectiveCamera(50, 1, 0.03, 30);
   const poses = mobile ? POSES.mobile : POSES.desktop;
 
@@ -75,6 +115,7 @@ export async function createEngine(canvas, { reducedMotion, onFirstFrame, onFram
     const setBloomSize = bloom.setSize.bind(bloom);
     bloom.setSize = (w, h) => setBloomSize(Math.max(1, w / 2), Math.max(1, h / 2));
     composer.addPass(bloom);
+
     composer.addPass(new OutputPass());
   }
 
@@ -117,15 +158,45 @@ export async function createEngine(canvas, { reducedMotion, onFirstFrame, onFram
     camera.updateProjectionMatrix();
   }
 
+  // Adaptive quality: if frames during continuous motion are slow (median > 26 ms over
+  // 12 frames, i.e. well under 40 fps), drop shadows, reflections and bloom and lower the DPR.
+  let lastT = 0, samples = [], degraded = false, busyNext = false, prevBusy = false;
+  function degrade() {
+    degraded = true;
+    renderer.shadowMap.enabled = false;
+    scene.environment = null;
+    composer = null;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.25));
+    scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+    resize();
+    console.info('[room] slow frames detected: switched to lighter rendering');
+  }
+  function track(now) {
+    if (degraded || off.includes('adaptive')) return;
+    // only gaps between two consecutive busy frames (scrolling or animating) count
+    const busy = busyNext;
+    busyNext = false;
+    if (busy && prevBusy && now - lastT < 1500) samples.push(now - lastT);
+    prevBusy = busy;
+    lastT = now;
+    if (samples.length >= 12) {
+      const med = samples.sort((a, b) => a - b)[6];
+      samples = [];
+      if (med > 26) degrade();
+    }
+  }
+
   function render(now) {
     frameQueued = false;
+    track(now);
     let running = false;
     for (const a of anims) { if (a(now)) running = true; else anims.delete(a); }
+    if (anims.size || running) renderer.shadowMap.needsUpdate = true;
     applyCamera();
     if (composer) composer.render(); else renderer.render(scene, camera);
     onFrame?.();
     if (firstFrame) { firstFrame = false; onFirstFrame?.(); }
-    if (running) invalidate();
+    if (running) { busyNext = true; invalidate(); }
   }
 
   function invalidate() {
@@ -229,7 +300,7 @@ export async function createEngine(canvas, { reducedMotion, onFirstFrame, onFram
 
   return {
     mobile,
-    setProgress(p) { if (p !== progress) { progress = p; invalidate(); } },
+    setProgress(p) { if (p !== progress) { progress = p; busyNext = true; invalidate(); } },
     invalidate,
     project,
     pressKey,
@@ -238,5 +309,25 @@ export async function createEngine(canvas, { reducedMotion, onFirstFrame, onFram
     showProject,
     pick,
     info: () => renderer.info.render,
+    quality: () => (degraded ? 'light' : 'full'),
+    _samples: () => samples.length,
+    // dev: average GPU+CPU time per frame (forces a sync after each frame)
+    bench(n = 30) {
+      const gl = renderer.getContext();
+      const px = new Uint8Array(4);
+      const t0 = performance.now();
+      for (let k = 0; k < n; k++) {
+        applyCamera();
+        if (composer) composer.render(); else renderer.render(scene, camera);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      }
+      renderer.info.reset();
+      renderer.info.autoReset = false;
+      renderer.render(scene, camera);
+      const calls = renderer.info.render.calls, tris = renderer.info.render.triangles;
+      renderer.info.autoReset = true;
+      invalidate();
+      return { msPerFrame: +((performance.now() - t0) / n).toFixed(1), calls, tris };
+    },
   };
 }

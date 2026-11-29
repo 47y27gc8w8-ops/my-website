@@ -3,11 +3,12 @@
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, ConeGeometry, PlaneGeometry, TorusGeometry,
   ExtrudeGeometry, ShapeGeometry, Float32BufferAttribute, TubeGeometry, CatmullRomCurve3, Shape, Vector3, Color, Matrix4, Euler, Quaternion,
-  MeshStandardMaterial, MeshBasicMaterial, ShaderMaterial, DoubleSide,
+  MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, ShaderMaterial, DoubleSide, AdditiveBlending,
   HemisphereLight, DirectionalLight, PointLight, SpotLight, RectAreaLight, Object3D,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as T from './textures.js';
 import { keycaps } from '../content.js';
 
@@ -44,6 +45,7 @@ class Batch {
   }
   box(w, h, d, mat, pos, rot) { return this.add(new BoxGeometry(w, h, d), mat, pos, rot); }
   cyl(rt, rb, h, mat, pos, rot, seg = 16) { return this.add(new CylinderGeometry(rt, rb, h, seg), mat, pos, rot); }
+  rbox(w, h, d, r, mat, pos, rot, seg = 2) { return this.add(new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2)), mat, pos, rot); }
   build(parent) {
     for (const [mat, geos] of this.parts) {
       const normalized = geos.map((g) => (g.index ? g.toNonIndexed() : g));
@@ -57,6 +59,7 @@ class Batch {
 }
 
 export function buildRoom({ mobile }) {
+  const off = new URLSearchParams(location.search).get('off')?.split(',') ?? [];
   const root = new Group();
   const interactive = {};
   const batch = new Batch();
@@ -64,18 +67,25 @@ export function buildRoom({ mobile }) {
   /* ---------------- materials */
   const M = {
     wall: new MeshStandardMaterial({ color: '#1b1934', roughness: 0.9 }),
-    floor: new MeshStandardMaterial({ color: '#ffffff', map: T.floorTexture(), roughness: mobile ? 0.8 : 0.42, metalness: 0.05 }),
-    surface: new MeshStandardMaterial({ color: '#14121f', roughness: 0.38, metalness: 0.1 }),
+    floor: new MeshStandardMaterial({ color: '#ffffff', map: T.floorTexture(), roughnessMap: mobile ? null : T.floorRoughnessTexture(), roughness: mobile ? 0.8 : 0.85, metalness: 0.05, envMapIntensity: 0.6 }),
+    surface: new MeshStandardMaterial({ color: '#14121f', roughness: 0.3, metalness: 0.1 }),
     edge: new MeshStandardMaterial({ color: '#1e1b2e', roughness: 0.55 }),
     metal: new MeshStandardMaterial({ color: '#2b2940', roughness: 0.35, metalness: 0.7 }),
     dark: new MeshStandardMaterial({ color: '#0d0c16', roughness: 0.6 }),
-    alu: new MeshStandardMaterial({ color: '#3a3850', roughness: 0.3, metalness: 0.8 }),
+    alu: new MeshStandardMaterial({ color: '#4a4862', roughness: 0.26, metalness: 0.9 }),
     plant: new MeshStandardMaterial({ color: '#1f4a3a', roughness: 0.8, side: DoubleSide }),
     pot: new MeshStandardMaterial({ color: '#d2cfe0', roughness: 0.7 }),
     rug: new MeshStandardMaterial({ color: '#100e1b', roughness: 1 }),
     book: new MeshStandardMaterial({ color: '#2a1f3d', roughness: 0.7 }),
     bookPink: new MeshStandardMaterial({ color: '#5a1f4f', roughness: 0.7 }),
-    guitarBody: new MeshStandardMaterial({ color: '#8a2c6c', roughness: 0.3, metalness: 0.1 }),
+    guitarBody: mobile || off.includes('physical')
+      ? new MeshStandardMaterial({ map: T.sunburstTexture(), roughness: 0.3, metalness: 0.1 })
+      : new MeshPhysicalMaterial({ map: T.sunburstTexture(), roughness: 0.35, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08 }),
+    felt: new MeshStandardMaterial({ color: '#191626', roughness: 1 }),
+    ceramic: new MeshStandardMaterial({ color: '#e7e4f2', roughness: 0.35 }),
+    cushion: new MeshStandardMaterial({ color: '#1a1828', roughness: 0.85 }),
+    bookCyan: new MeshStandardMaterial({ color: '#16404a', roughness: 0.7 }),
+    bookGrey: new MeshStandardMaterial({ color: '#3a3850', roughness: 0.7 }),
     guard: new MeshStandardMaterial({ color: '#0d0c16', roughness: 0.4 }),
     neck: new MeshStandardMaterial({ color: '#3b2a24', roughness: 0.6 }),
     board: new MeshStandardMaterial({ color: '#1a1210', roughness: 0.7 }),
@@ -100,7 +110,7 @@ export function buildRoom({ mobile }) {
 
   /* ---------------- desk */
   const dx = 0.2, dz = -2.075, dw = 2.8, dd = 0.75;
-  batch.box(dw, 0.04, dd, M.edge, [dx, DESK_TOP - 0.022, dz]);
+  batch.rbox(dw, 0.04, dd, 0.012, M.edge, [dx, DESK_TOP - 0.022, dz]);
   batch.box(dw - 0.01, 0.004, dd - 0.01, M.surface, [dx, DESK_TOP, dz]);
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     batch.box(0.045, DESK_TOP - 0.04, 0.045, M.metal, [dx + sx * (dw / 2 - 0.06), (DESK_TOP - 0.04) / 2, dz + sz * (dd / 2 - 0.06)]);
@@ -109,23 +119,26 @@ export function buildRoom({ mobile }) {
 
   /* ---------------- laptop */
   const lx = 0.25, lz = -2.13;
-  batch.box(0.34, 0.014, 0.235, M.alu, [lx, DESK_TOP + 0.007, lz]);
+  batch.rbox(0.34, 0.014, 0.235, 0.006, M.alu, [lx, DESK_TOP + 0.007, lz]);
   batch.box(0.29, 0.001, 0.1, M.dark, [lx, DESK_TOP + 0.0145, lz - 0.04]);
   batch.box(0.1, 0.001, 0.065, M.edge, [lx, DESK_TOP + 0.0145, lz + 0.065]);
   const lid = new Group();
   lid.position.set(lx, DESK_TOP + 0.014, lz - 0.1175);
   lid.rotation.x = -0.28;
-  const lidBox = new Mesh(new BoxGeometry(0.34, 0.225, 0.007), M.alu);
+  const lidBox = new Mesh(new RoundedBoxGeometry(0.34, 0.225, 0.007, 2, 0.0034), M.alu);
   lidBox.position.set(0, 0.1125, -0.0035);
   const screenTex = T.screenTexture();
   const screen = new Mesh(new PlaneGeometry(0.318, 0.198), new MeshBasicMaterial({ map: screenTex, color: new Color(1.15, 1.15, 1.15), toneMapped: false }));
-  screen.position.set(0, 0.114, 0.0002);
-  lid.add(lidBox, screen);
+  screen.position.set(0, 0.114, 0.0004);
+  const bezel = new Mesh(new PlaneGeometry(0.332, 0.217), M.dark);
+  bezel.position.set(0, 0.1125, 0.0002);
+  lid.add(lidBox, bezel, screen);
   root.add(lid);
 
   /* ---------------- mechanical keyboard with skill keys */
   const kx = 0.25, kz = -1.845, ky = DESK_TOP + 0.016;
-  batch.box(0.47, 0.024, 0.158, M.edge, [kx, DESK_TOP + 0.012, kz]);
+  batch.rbox(0.47, 0.024, 0.158, 0.008, M.edge, [kx, DESK_TOP + 0.012, kz]);
+  batch.rbox(0.86, 0.003, 0.34, 0.0015, M.felt, [kx + 0.04, DESK_TOP + 0.0015, kz + 0.005]); // desk mat
   const u = 0.0295, cap = 0.0255;
   const layout = [
     [[1], [1], [1], [1], [1], [1], [1], [1], [1], [1], [1], [1], [1], [1], [1]],
@@ -156,7 +169,8 @@ export function buildRoom({ mobile }) {
     }
   });
   root.add(keyGroup);
-  for (const [cx, z, w] of generic) batch.box(w * u - (u - cap), 0.011, cap, M.surface, [cx, ky + 0.0055, z]);
+  const keyMat = new MeshStandardMaterial({ color: '#1b1928', roughness: 0.45 });
+  for (const [cx, z, w] of generic) batch.rbox(w * u - (u - cap), 0.011, cap, 0.0025, keyMat, [cx, ky + 0.0055, z], [0, 0, 0], 1);
   interactive.keyGroup = keyGroup;
 
   /* ---------------- notebook (open) + pen */
@@ -180,7 +194,7 @@ export function buildRoom({ mobile }) {
   const phone = new Group();
   phone.position.set(0.98, DESK_TOP, -1.92);
   phone.rotation.y = -0.3;
-  const pbody = new Mesh(new BoxGeometry(0.076, 0.009, 0.158), M.dark);
+  const pbody = new Mesh(new RoundedBoxGeometry(0.076, 0.009, 0.158, 2, 0.0044), M.alu);
   pbody.position.y = 0.0045;
   const pscreen = new Mesh(new PlaneGeometry(0.068, 0.146), new MeshBasicMaterial({ map: T.phoneTexture(), toneMapped: false }));
   pscreen.rotation.x = -Math.PI / 2;
@@ -191,8 +205,8 @@ export function buildRoom({ mobile }) {
   /* ---------------- desk props: pen cup, books, plant, lamp */
   batch.cyl(0.035, 0.032, 0.1, M.edge, [0.74, DESK_TOP + 0.05, -2.28]);
   for (let i = 0; i < 4; i++) batch.cyl(0.003, 0.003, 0.15, i === 1 ? M.bookPink : M.dark, [0.735 + (i % 2) * 0.012, DESK_TOP + 0.11, -2.28 + (i - 1.5) * 0.008], [0.12 * (i - 1.5), 0, 0.1 * (i % 2 ? 1 : -1)], 6);
-  batch.box(0.24, 0.035, 0.17, M.book, [1.12, DESK_TOP + 0.0175, -2.22], [0, 0.15, 0]);
-  batch.box(0.22, 0.03, 0.16, M.bookPink, [1.12, DESK_TOP + 0.05, -2.22], [0, 0.05, 0]);
+  batch.rbox(0.24, 0.035, 0.17, 0.004, M.book, [1.12, DESK_TOP + 0.0175, -2.22], [0, 0.15, 0]);
+  batch.rbox(0.22, 0.03, 0.16, 0.004, M.bookPink, [1.12, DESK_TOP + 0.05, -2.22], [0, 0.05, 0]);
   addPlant(batch, M, [-1.0, DESK_TOP, -2.3], 0.75);
   addPlant(batch, M, [2.45, 0, -2.15], 1.9);
 
@@ -202,7 +216,9 @@ export function buildRoom({ mobile }) {
   batch.cyl(0.008, 0.008, 0.42, M.dark, [lampX, DESK_TOP + 0.22, lampZ + 0.02], [0.35, 0, 0]);
   batch.cyl(0.008, 0.008, 0.34, M.dark, [lampX - 0.08, DESK_TOP + 0.45, lampZ + 0.16], [0, 0, 1.0]);
   const shade = new ConeGeometry(0.07, 0.11, 20, 1, true);
-  batch.add(shade, M.dark, [lampX - 0.2, DESK_TOP + 0.5, lampZ + 0.22], [0, 0, 0.5]);
+  const shadeMat = new MeshStandardMaterial({ color: '#0d0c16', roughness: 0.6, side: DoubleSide });
+  shadeMat.userData.noShadow = true;
+  batch.add(shade, shadeMat, [lampX - 0.2, DESK_TOP + 0.5, lampZ + 0.22], [0, 0, 0.5]);
   const bulb = new Mesh(new SphereGeometry(0.03, 12, 8), new MeshBasicMaterial({ color: new Color('#b98cff').multiplyScalar(mobile ? 1.2 : 2.6), toneMapped: false }));
   bulb.position.set(lampX - 0.19, DESK_TOP + 0.46, lampZ + 0.22);
   root.add(bulb);
@@ -210,8 +226,8 @@ export function buildRoom({ mobile }) {
   /* ---------------- chair */
   const chair = new Group();
   const cb = new Batch();
-  cb.box(0.48, 0.07, 0.46, M.edge, [0, 0.48, 0]);
-  cb.box(0.46, 0.55, 0.06, M.edge, [0, 0.82, 0.24], [-0.12, 0, 0]);
+  cb.rbox(0.48, 0.07, 0.46, 0.03, M.cushion, [0, 0.48, 0], [0, 0, 0], 3);
+  cb.rbox(0.46, 0.55, 0.06, 0.03, M.cushion, [0, 0.82, 0.24], [-0.12, 0, 0], 3);
   cb.cyl(0.025, 0.025, 0.4, M.metal, [0, 0.26, 0]);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
@@ -223,7 +239,7 @@ export function buildRoom({ mobile }) {
   root.add(chair);
 
   /* ---------------- h0melab server: an old laptop standing under the desk */
-  batch.box(0.34, 0.24, 0.025, M.alu, [1.05, 0.135, -2.25], [0, 0.1, 0]);
+  batch.rbox(0.34, 0.24, 0.025, 0.006, M.alu, [1.05, 0.135, -2.25], [0, 0.1, 0]);
   batch.box(0.12, 0.015, 0.08, M.dark, [1.05, 0.0075, -2.25]);
   const led = new Mesh(new SphereGeometry(0.006, 8, 6), M.neonCyan);
   led.position.set(0.9, 0.04, -2.22);
@@ -252,7 +268,7 @@ export function buildRoom({ mobile }) {
   interactive.guitar = guitar;
 
   const ampX = -2.15, ampZ = -2.1;
-  batch.box(0.5, 0.42, 0.26, M.dark, [ampX, 0.21, ampZ]);
+  batch.rbox(0.5, 0.42, 0.26, 0.018, M.dark, [ampX, 0.21, ampZ], [0, 0, 0], 3);
   batch.box(0.5, 0.06, 0.262, M.edge, [ampX, 0.39, ampZ]);
   batch.box(0.14, 0.02, 0.02, M.metal, [ampX, 0.43, ampZ]);
   const grille = new Mesh(new PlaneGeometry(0.46, 0.31), new MeshStandardMaterial({ map: T.grilleTexture(), roughness: 1 }));
@@ -282,6 +298,50 @@ export function buildRoom({ mobile }) {
   batch.add(new TorusGeometry(0.03, 0.004, 6, 16, Math.PI), M.metal, [-2.97, 1.41, -0.95], [0, Math.PI / 2, 0]);
   batch.box(0.01, 0.01, 0.42, M.metal, [-2.97, 1.38, -0.95]);
 
+  /* ---------------- extra detail: mug, headphones, wall shelf */
+  batch.cyl(0.038, 0.034, 0.095, M.ceramic, [-0.1, DESK_TOP + 0.0475, -2.27], [0, 0, 0], 24);
+  batch.add(new TorusGeometry(0.026, 0.006, 8, 16, Math.PI), M.ceramic, [-0.138, DESK_TOP + 0.05, -2.27], [0, 0, Math.PI / 2]);
+  batch.cyl(0.034, 0.034, 0.002, M.dark, [-0.1, DESK_TOP + 0.085, -2.27], [0, 0, 0], 24); // coffee
+  // headphones lying flat: band + two ear cups
+  batch.add(new TorusGeometry(0.085, 0.009, 8, 28, Math.PI), M.dark, [0.64, DESK_TOP + 0.012, -2.05], [-Math.PI / 2, 0, 0.4]);
+  for (const sx of [-1, 1]) {
+    const a = 0.4, ex = 0.64 + Math.cos(a) * 0.085 * sx, ez = -2.05 - Math.sin(a) * 0.085 * sx;
+    batch.cyl(0.042, 0.042, 0.028, M.cushion, [ex, DESK_TOP + 0.014, ez], [0, 0, 0], 20);
+    batch.cyl(0.03, 0.03, 0.004, M.metal, [ex, DESK_TOP + 0.03, ez], [0, 0, 0], 16);
+  }
+  // wall shelf above the amp with books, a small speaker and a plant
+  batch.rbox(0.9, 0.025, 0.2, 0.004, M.edge, [-2.05, 1.58, -2.39]);
+  const shelfBooks = [[0.03, 0.22, M.bookCyan], [0.025, 0.2, M.bookPink], [0.035, 0.24, M.book], [0.028, 0.19, M.bookGrey], [0.03, 0.21, M.bookPink]];
+  let bx = -2.42;
+  for (const [w, h, m] of shelfBooks) { batch.rbox(w, h, 0.15, 0.003, m, [bx, 1.5925 + h / 2, -2.4]); bx += w + 0.004; }
+  batch.rbox(0.03, 0.2, 0.15, 0.003, M.bookGrey, [bx + 0.03, 1.5925 + 0.098, -2.4], [0, 0, -0.35]);
+  batch.rbox(0.11, 0.16, 0.11, 0.01, M.dark, [-1.8, 1.6725, -2.39]);
+  batch.cyl(0.035, 0.035, 0.004, M.metal, [-1.8, 1.69, -2.334], [Math.PI / 2, 0, 0], 20);
+  addPlant(batch, M, [-1.67, 1.5925, -2.38], 0.4);
+
+  /* ---------------- light effects: neon halo on the wall, lamp cone, under-desk LED */
+  const glow = T.glowTexture();
+  const halo = (w, h, color, k, pos, rot = [0, 0, 0]) => {
+    if (off.includes('halo')) return null;
+    const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: glow, color: hdr(color, k), transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+    m.position.set(...pos);
+    m.rotation.set(...rot);
+    root.add(m);
+    return m;
+  };
+  halo(1.9, 0.95, PINK, mobile ? 0.25 : 0.35, [-0.25, 1.78, -2.478]);
+  halo(1.9, 0.35, PINK, mobile ? 0.25 : 0.35, [-2.05, 1.18, -2.478]);
+  halo(0.5, 0.5, CYAN, 0.18, [0.9, 0.006, -2.2], [-Math.PI / 2, 0, 0]);
+  halo(2.9, 0.9, CYAN, 0.16, [dx, 0.005, dz + dd / 2 - 0.1], [-Math.PI / 2, 0, 0]);
+  const cone = new Mesh(new CylinderGeometry(0.035, 0.32, 0.62, 24, 1, true),
+    new MeshBasicMaterial({ map: T.coneTexture(), color: new Color('#9a8cff').multiplyScalar(0.22), transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }));
+  cone.position.set(lampX - 0.24, DESK_TOP + 0.18, lampZ + 0.27);
+  cone.rotation.z = 0.32;
+
+  const deskLed = new Mesh(new BoxGeometry(dw - 0.2, 0.006, 0.006), M.neonCyan);
+  deskLed.position.set(dx, DESK_TOP - 0.045, dz + dd / 2 - 0.03);
+  root.add(deskLed);
+
   /* ---------------- contact shadows (no shadow maps) */
   const blob = T.blobTexture();
   const shadow = (x, z, sx, sz, y = 0.004, o = 0.85) => {
@@ -308,13 +368,10 @@ export function buildRoom({ mobile }) {
   fill.position.set(1.5, 2.5, 3);
   lights.add(fill);
 
-  const lamp = new SpotLight('#5fd6ff', 0.7, 2.0, 0.7, 0.9, 2);
+  const lamp = new SpotLight('#8fb8ff', 0.8, 2.0, 0.7, 0.9, 2);
   lamp.position.copy(bulb.position);
   lamp.target.position.set(0.85, DESK_TOP, -2.0);
   lights.add(lamp, lamp.target);
-  const lampPink = new PointLight(PINK, 0.6, 1.2, 2);
-  lampPink.position.copy(bulb.position).add(new Vector3(0, -0.06, 0.05));
-  lights.add(lampPink);
 
   if (!mobile) {
     RectAreaLightUniformsLib.init();
@@ -340,9 +397,13 @@ export function buildRoom({ mobile }) {
   const ampLight = new PointLight(PINK, 0.35, 0.9, 2);
   ampLight.position.set(ampX + 0.19, 0.42, ampZ + 0.25);
   lights.add(ampLight);
-  const serverLight = new PointLight(CYAN, 0.12, 0.6, 2);
-  serverLight.position.set(0.9, 0.06, -2.1);
-  lights.add(serverLight);
+  if (!mobile) {
+    lamp.castShadow = true;
+    lamp.shadow.mapSize.set(1024, 1024);
+    lamp.shadow.bias = -0.0004;
+    lamp.shadow.camera.near = 0.05;
+    lamp.shadow.camera.far = 2.2;
+  }
   const guitarLight = new PointLight('#d77bff', 0.9, 1.8, 2);
   guitarLight.position.set(-1.05, 0.85, -1.2);
   lights.add(guitarLight);
@@ -409,6 +470,8 @@ function buildGuitar(M, mobile) {
   s.bezierCurveTo(-0.15, 0.34, -0.12, 0.3, -0.12, 0.25);
   s.bezierCurveTo(-0.12, 0.2, -0.17, 0.18, -0.165, 0.12);
   s.bezierCurveTo(-0.16, 0.05, -0.11, 0, 0, 0);
+  M.guitarBody.map.repeat.set(2.2, 2.2);
+  M.guitarBody.map.offset.set(0.5, 0);
   const body = new Mesh(new ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2, curveSegments: 10 }), M.guitarBody);
   body.position.z = -0.02;
   group.add(body);
@@ -416,7 +479,12 @@ function buildGuitar(M, mobile) {
   gb.add(new ShapeGeometry(s, 10), M.guard, [0.012, 0.03, 0.027], [0, 0, 0], [0.62, 0.62, 1]);
   gb.box(0.046, 0.62, 0.022, M.neck, [0, 0.36 + 0.31, 0.006]);
   gb.box(0.05, 0.6, 0.006, M.board, [0, 0.36 + 0.31, 0.02]);
-  gb.box(0.07, 0.17, 0.016, M.neck, [0.01, 0.98 + 0.085, 0.004], [0, 0, -0.08]);
+  const head = new Shape();
+  head.moveTo(-0.024, 0); head.lineTo(0.024, 0); head.bezierCurveTo(0.05, 0.05, 0.03, 0.1, 0.045, 0.17);
+  head.bezierCurveTo(0.03, 0.2, 0.0, 0.19, -0.02, 0.17); head.bezierCurveTo(-0.03, 0.1, -0.026, 0.04, -0.024, 0);
+  gb.add(new ExtrudeGeometry(head, { depth: 0.016, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1, curveSegments: 8 }), M.neck, [0, 0.98, -0.004]);
+  for (let f = 0; f < 21; f++) { const y = 0.98 - 0.6 * (1 - Math.pow(2, -f / 12)) * 1.35; if (y > 0.4) gb.box(0.05, 0.0015, 0.002, M.chrome, [0, y, 0.0235]); }
+  gb.box(0.07, 0.012, 0.012, M.chrome, [0, 0.082, 0.03]); // bridge
   for (let i = 0; i < 6; i++) gb.cyl(0.006, 0.006, 0.02, M.chrome, [-0.02 + (i % 3) * 0.022 + 0.01, 1.0 + Math.floor(i / 3) * 0.0 + (i % 3) * 0.045, 0.016], [Math.PI / 2, 0, 0], 8);
   gb.box(0.075, 0.018, 0.008, M.chrome, [0, 0.235, 0.03]);
   gb.box(0.075, 0.018, 0.008, M.chrome, [0, 0.16, 0.03]);
