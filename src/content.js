@@ -189,7 +189,7 @@ export const contact = {
   formspreeId: 'mdegrnlp',
   // Google reCAPTCHA v2 ("I'm not a robot" checkbox) site key. The matching secret key goes into
   // Formspree: form Settings → CAPTCHA → Custom reCAPTCHA. While this is empty, no captcha is shown.
-  recaptchaSiteKey: '',
+  recaptchaSiteKey: '6LcMQjkuAAAAANDNrvHm87HdVI8_4YDMfPepRbsi',
   captchaMissing: 'Please tick “I’m not a robot” first.',
   captchaFailed: 'The spam check could not load, so the form can’t send right now.',
   demoNote: 'This form can’t send messages yet. Please email me directly instead.',
