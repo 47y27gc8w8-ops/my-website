@@ -9,11 +9,12 @@ and each object holds one section of the site as an HTML overlay.
 | 1 | The whole room, "LUCA" neon sign | Intro |
 | 2 | Laptop | Home / About |
 | 3 | Mechanical keyboard | Skills (press a keycap) |
-| 4 | Open notebook | Work (carousel of 8 projects) |
-| 5 | Guitar and handball together | Interests |
-| 6 | Electric guitar, amp, LED strip | Music |
-| 7 | Handball and jersey | Handball |
-| 8 | Phone | Contact |
+| 4 | Glass whiteboard with maths | Maths and problem solving |
+| 5 | Open notebook | Work (carousel of 8 projects) |
+| 6 | Guitar and handball together | Interests |
+| 7 | Electric guitar, amp, LED strip | Music |
+| 8 | Handball and jersey | Handball |
+| 9 | Phone | Contact |
 
 A **reading view** (button in the header) shows the same content as plain, semantic HTML. It is
 pre-rendered into `index.html` at build time, so it works without JavaScript, and the site switches

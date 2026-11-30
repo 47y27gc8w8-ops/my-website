@@ -38,7 +38,8 @@ const VIEWPORTS = {
   mobile: { viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
   iphone17pro: { viewport: { width: 402, height: 874 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
 };
-const names = ['room', 'about', 'skills', 'work', 'interests', 'music', 'handball', 'contact'];
+const names = ['room', 'about', 'skills', 'maths', 'work', 'interests', 'music', 'handball', 'contact'];
+const at = (n) => (typeof n === 'number' ? n : names.indexOf(n));
 const settle = (page, ms = 900) => page.waitForTimeout(ms);
 const log = [];
 
@@ -53,7 +54,8 @@ async function open(kind, extra = {}) {
   return { ctx, page };
 }
 
-async function toStop(page, i) {
+async function toStop(page, n) {
+  const i = at(n);
   await page.evaluate((i) => {
     const s = document.querySelectorAll('.stop')[i];
     window.scrollTo({ top: s.getBoundingClientRect().top + scrollY, behavior: 'instant' });
@@ -99,7 +101,7 @@ async function shootStops(kind) {
   const info = await page.evaluate(() => window.__room?.info());
   log.push(`[${kind}] renderer info at last stop: ${JSON.stringify(info)}`);
   // draw calls at the overview
-  await toStop(page, 0);
+  await toStop(page, 'room');
   log.push(`[${kind}] draw calls at stop 1: ${JSON.stringify(await page.evaluate(() => window.__room?.info()))}`);
   await ctx.close();
 }
@@ -107,28 +109,28 @@ async function shootStops(kind) {
 async function interactions(kind) {
   const { ctx, page } = await open(kind);
   // skills: press AI
-  await toStop(page, 2);
+  await toStop(page, 'skills');
   await page.click('.keycap[data-key="AI"]');
   await settle(page, 500);
   await page.screenshot({ path: `${OUT}/${kind}-skills-ai.png` });
   // work: slide 4, open How it works
-  await toStop(page, 3);
+  await toStop(page, 'work');
   for (let k = 0; k < 3; k++) await page.click('[data-next]');
   await page.click('.slide:not([hidden]) summary');
   await settle(page, 500);
   await page.screenshot({ path: `${OUT}/${kind}-work-slide4.png` });
   // music: shimmer via hotspot
-  await toStop(page, 5);
+  await toStop(page, 'music');
   await page.evaluate(() => window.__room.shimmer());
   await settle(page, 300);
   await page.screenshot({ path: `${OUT}/${kind}-music-shimmer.png` });
   // handball: bounce mid-air
-  await toStop(page, 6);
+  await toStop(page, 'handball');
   await page.evaluate(() => window.__room.bounce());
   await settle(page, 330);
   await page.screenshot({ path: `${OUT}/${kind}-handball-bounce.png` });
   // contact: submit filled demo form, copy email
-  await toStop(page, 7);
+  await toStop(page, 'contact');
   await page.fill('#s-name', 'Test Person');
   await page.fill('#s-email', 'test@example.com');
   await page.fill('#s-message', 'Hello Luca');
@@ -150,7 +152,7 @@ async function reading(kind) {
 
 async function focusState() {
   const { ctx, page } = await open('desktop');
-  await toStop(page, 2);
+  await toStop(page, 'skills');
   await page.focus('.keycap[data-key="SQL"]');
   await page.keyboard.press('Tab'); // → WEB, shows a visible keyboard focus ring
   await page.keyboard.press('Enter');
@@ -163,7 +165,7 @@ async function focusState() {
   const at = await page.evaluate(() => document.querySelector('.stop.is-active')?.id);
   log.push(`[desktop] ArrowDown from skills lands on: ${at}`);
   // Tab to a hotspot at the room overview
-  await toStop(page, 0);
+  await toStop(page, 'room');
   await page.focus('.stop--room .hotspot[data-hotspot="guitar"]');
   await settle(page, 400);
   await page.screenshot({ path: `${OUT}/desktop-focus-hotspot.png` });
@@ -175,7 +177,7 @@ async function reduced(kind) {
   // halfway between stops 4 and 5 the camera must already show a stop (cut, no fly)
   await page.evaluate(() => {
     const s = document.querySelectorAll('.stop');
-    const a = s[3].getBoundingClientRect().top + scrollY, b = s[4].getBoundingClientRect().top + scrollY;
+    const a = document.getElementById('stop-work').getBoundingClientRect().top + scrollY, b = document.getElementById('stop-interests').getBoundingClientRect().top + scrollY;
     window.scrollTo({ top: a + (b - a) * 0.6, behavior: 'instant' });
   });
   await settle(page, 400);
@@ -200,7 +202,7 @@ async function noWebgl() {
 
 async function idle() {
   const { ctx, page } = await open('desktop');
-  await toStop(page, 2);
+  await toStop(page, 'skills');
   await settle(page, 1500);
   const f1 = await page.evaluate(() => window.__room.info().frame);
   await settle(page, 2000);
@@ -225,7 +227,7 @@ async function og() {
 
 async function slides(kind) {
   const { ctx, page } = await open(kind);
-  await toStop(page, 3);
+  await toStop(page, 'work');
   const n = await page.locator('[data-slide]').count();
   for (let k = 0; k < n; k++) {
     await page.click('.slide:not([hidden]) summary');
@@ -241,8 +243,9 @@ async function bench() {
   for (const kind of ['desktop', 'iphone17pro']) {
     const { ctx, page } = await open(kind);
     if (process.env.OFF !== undefined) { await page.goto(BASE + '?off=adaptive,' + process.env.OFF); await page.waitForFunction(() => window.__room); await settle(page, 1200); }
-    for (const i of [0, 2, 5]) {
-      await toStop(page, i);
+    for (const n of ['room', 'skills', 'maths', 'music']) {
+      const i = at(n);
+      await toStop(page, n);
       const r = await page.evaluate(() => window.__room.bench(20));
       log.push(`[bench ${process.env.OFF ?? ''} ${kind}] stop ${i + 1}: ${r.msPerFrame} ms/frame (software GL), ${r.calls} draw calls, ${r.tris} triangles`);
     }
@@ -257,7 +260,7 @@ async function adaptive() {
   await page.waitForFunction(() => window.__room);
   await settle(page, 1000);
   const before = await page.evaluate(() => window.__room.quality());
-  await page.evaluate(() => document.querySelector('[data-dot="5"]').click()); // smooth flight across 5 stops
+  await page.evaluate(() => document.querySelector('[data-dot="6"]').click()); // smooth flight across 5 stops
   for (let k = 0; k < 6; k++) { await settle(page, 2000); log.push(`[adaptive] t+${2 * (k + 1)}s samples=${await page.evaluate(() => window.__room._samples())} quality=${await page.evaluate(() => window.__room.quality())} scrollY=${await page.evaluate(() => scrollY)}`); }
   log.push(`[adaptive] software GL: quality ${before} → ${await page.evaluate(() => window.__room.quality())}`);
   await page.screenshot({ path: `${OUT}/desktop-adaptive-light.png` });
@@ -270,7 +273,7 @@ async function hover() {
   const rings = await page.evaluate(() => [...document.querySelectorAll('.hotspot span')].filter((s) => getComputedStyle(s).display !== 'none').length);
   log.push(`[hover] visible hotspot rings: ${rings}`);
   // stop 1: hover the guitar body (below the invisible button), check label, then click
-  await toStop(page, 0);
+  await toStop(page, 'room');
   let p = await at('guitar');
   await page.mouse.move(p.x, p.y + 34);
   await settle(page, 300);
@@ -280,13 +283,13 @@ async function hover() {
   await settle(page, 2500);
   log.push(`[hover] click on guitar → active stop: ${await page.evaluate(() => document.querySelector('.stop.is-active')?.id)}`);
   // stop 1: hover the sign letters (left part), click → about
-  await toStop(page, 0);
+  await toStop(page, 'room');
   p = await page.evaluate(() => { const v = window.__room.project('sign'); return v; });
   await page.mouse.move(p.x - 160, p.y - 20);
   await settle(page, 300);
   log.push(`[hover] stop 1 sign → label "${await page.evaluate(() => document.querySelector('.hotspot-label.is-shown')?.textContent)}"`);
   // skills: hover a 3D key, click it
-  await toStop(page, 2);
+  await toStop(page, 'skills');
   const key = await page.evaluate(() => {
     const k = document.querySelector('.keycap[data-key="SQL"]'); return null;
   });
@@ -304,14 +307,14 @@ async function hover() {
     log.push(`[hover] click 3D key → OLED "${await page.evaluate(() => document.querySelector('.oled__title').textContent)}"`);
   } else log.push('[hover] SQL key not found on screen');
   // handball: hover ball → bounce; screenshot mid-air
-  await toStop(page, 6);
+  await toStop(page, 'handball');
   p = await at('ball');
   await page.mouse.move(p.x + 26, p.y + 4);
   await settle(page, 330);
   await page.screenshot({ path: `${OUT}/desktop-hover-ball.png` });
   log.push(`[hover] ball label "${await page.evaluate(() => document.querySelector('.hotspot-label.is-shown')?.textContent)}"`);
   // keyboard focus on an invisible hotspot shows a ring
-  await toStop(page, 0);
+  await toStop(page, 'room');
   await page.mouse.move(5, 500);
   await page.focus('.stop--room .hotspot[data-hotspot="laptop"]');
   await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
@@ -320,12 +323,12 @@ async function hover() {
   await ctx.close();
   // phone: tap on the laptop at stop 1
   const m = await open('iphone17pro');
-  await toStop(m.page, 0);
+  await toStop(m.page, 'room');
   const q = await m.page.evaluate(() => window.__room.project('laptop'));
   await m.page.touchscreen.tap(q.x + 26, q.y + 6);
   await settle(m.page, 2500);
   log.push(`[hover] iPhone tap on laptop → active stop: ${await m.page.evaluate(() => document.querySelector('.stop.is-active')?.id)}`);
-  await toStop(m.page, 0);
+  await toStop(m.page, 'room');
   await m.page.screenshot({ path: `${OUT}/iphone17pro-01-room-nopoints.png` });
   await m.ctx.close();
 }
@@ -340,7 +343,7 @@ async function form() {
         ? { status: 200, contentType: 'application/json', body: '{"ok":true}' }
         : { status: 422, contentType: 'application/json', body: '{"errors":[{"field":"email","code":"TYPE_EMAIL","message":"should be an email"}]}' });
     });
-    await toStop(page, 7);
+    await toStop(page, 'contact');
     await page.click('.stop--contact button[type="submit"]');
     log.push(`[form ${mode}] empty submit → "${(await page.textContent('.stop--contact [data-form-note]')).trim()}"`);
     await page.fill('#s-name', 'Test Person');
@@ -368,7 +371,7 @@ async function captchaTest() {
     await page.waitForFunction(() => window.__room);
     await settle(page, 1500);
     log.push(`[captcha ${kind}] Google requests on first load: ${google.length}`);
-    await toStop(page, 7);
+    await toStop(page, 'contact');
     await page.waitForSelector('.stop--contact [data-captcha] iframe', { timeout: 20000 }).catch(() => {});
     await settle(page, 1500);
     log.push(`[captcha ${kind}] after reaching contact: Google requests ${google.length}, widget iframe: ${await page.locator('.stop--contact [data-captcha] iframe').count()}`);
@@ -391,7 +394,25 @@ async function captchaTest() {
   }
 }
 
+async function headers() {
+  for (const w of [768, 820, 1024, 1180, 1280]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: 800 } });
+    const page = await ctx.newPage();
+    await page.goto(URL_); await page.waitForFunction(() => window.__room); await settle(page, 800);
+    const r = await page.evaluate(() => {
+      const h = document.querySelector('.site-header');
+      const items = [...h.querySelectorAll('.brand, .nav-list a, .view-toggle')].map((e) => e.getBoundingClientRect());
+      const overlap = items.some((a, i) => items.some((b, j) => j > i && a.right > b.left + 1 && a.left < b.right - 1));
+      return { overflow: h.scrollWidth > h.clientWidth + 1 || items.some((b) => b.right > innerWidth), overlap, rows: new Set(items.map((b) => Math.round(b.top))).size };
+    });
+    log.push(`[header ${w}px] overflow: ${r.overflow}, overlapping items: ${r.overlap}, rows: ${r.rows}`);
+    await page.screenshot({ path: `${OUT}/header-${w}.png`, clip: { x: 0, y: 0, width: w, height: 64 } });
+    await ctx.close();
+  }
+}
+
 const jobs = {
+  headers,
   captcha: captchaTest,
   form,
   hover,

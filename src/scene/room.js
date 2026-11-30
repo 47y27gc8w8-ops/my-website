@@ -31,6 +31,7 @@ export const anchors = {
   jersey: new Vector3(-2.95, 0.86, -0.95),
   phone: new Vector3(0.98, 0.79, -1.92),
   mountain: new Vector3(1.15, 1.72, -2.47),
+  whiteboard: new Vector3(2.25, 1.45, -2.46),
 };
 
 /** Collects transformed geometries per material and merges them into one mesh each. */
@@ -208,7 +209,7 @@ export function buildRoom({ mobile }) {
   batch.rbox(0.24, 0.035, 0.17, 0.004, M.book, [1.12, DESK_TOP + 0.0175, -2.22], [0, 0.15, 0]);
   batch.rbox(0.22, 0.03, 0.16, 0.004, M.bookPink, [1.12, DESK_TOP + 0.05, -2.22], [0, 0.05, 0]);
   addPlant(batch, M, [-1.0, DESK_TOP, -2.3], 0.75);
-  addPlant(batch, M, [2.45, 0, -2.15], 1.9);
+  addPlant(batch, M, [2.72, 0, -1.75], 1.9);
 
   // lamp: base, two arm segments, shade; the bulb mixes cyan and pink
   const lampX = 1.42, lampZ = -2.3;
@@ -341,6 +342,22 @@ export function buildRoom({ mobile }) {
   const deskLed = new Mesh(new BoxGeometry(dw - 0.2, 0.006, 0.006), M.neonCyan);
   deskLed.position.set(dx, DESK_TOP - 0.045, dz + dd / 2 - 0.03);
   root.add(deskLed);
+
+  /* ---------------- maths whiteboard: dark glass, neon marker, cyan edge light */
+  const wb = T.whiteboardTextures();
+  const board = new Mesh(new PlaneGeometry(1.0, 0.7),
+    new MeshStandardMaterial({ map: wb.map, emissive: '#ffffff', emissiveMap: wb.emissiveMap, emissiveIntensity: mobile ? 0.9 : 1.15, roughness: 0.15, metalness: 0.1 }));
+  board.position.set(2.25, 1.45, -2.455);
+  root.add(board);
+  batch.rbox(1.06, 0.76, 0.03, 0.01, M.alu, [2.25, 1.45, -2.48]);
+  const boardEdge = new Mesh(new BoxGeometry(1.04, 0.006, 0.006), M.neonCyan);
+  boardEdge.position.set(2.25, 1.08, -2.455);
+  root.add(boardEdge);
+  batch.rbox(0.6, 0.02, 0.06, 0.006, M.alu, [2.25, 1.06, -2.44]); // marker tray
+  batch.cyl(0.009, 0.009, 0.12, M.neonCyan, [2.08, 1.08, -2.435], [0, 0, Math.PI / 2], 10);
+  batch.cyl(0.009, 0.009, 0.12, M.neonPink, [2.24, 1.08, -2.435], [0, 0, Math.PI / 2], 10);
+  batch.cyl(0.009, 0.009, 0.12, M.ceramic, [2.4, 1.08, -2.43], [0, 0.2, Math.PI / 2], 10);
+  halo(1.4, 1.0, CYAN, mobile ? 0.12 : 0.16, [2.25, 1.45, -2.478]);
 
   /* ---------------- contact shadows (no shadow maps) */
   const blob = T.blobTexture();

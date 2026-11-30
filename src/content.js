@@ -12,6 +12,7 @@ export const stops = [
   { id: 'room', nav: 'Room', label: 'The room' },
   { id: 'about', nav: 'About', label: 'Laptop: Home and About' },
   { id: 'skills', nav: 'Skills', label: 'Keyboard: Skills' },
+  { id: 'maths', nav: 'Maths', label: 'Whiteboard: Maths' },
   { id: 'work', nav: 'Work', label: 'Notebook: Work' },
   { id: 'interests', nav: 'Interests', label: 'Interests' },
   { id: 'music', nav: 'Music', label: 'Electric guitar: Music' },
@@ -35,7 +36,8 @@ export const about = {
   facts: [
     ['Apprenticeship', 'ICT apprentice at BSI Business Systems Integration AG'],
     ['School', 'Berufsfachschule BBB Baden'],
-    ['Class', 'IN25a'],
+    ['Classes', 'IN25a · BM25f'],
+    ['Berufsmaturität', 'BM TALS 1'],
   ],
   portrait: { src: '/img/luca-portrait.webp', alt: 'Portrait of Luca Greutert', w: 720, h: 960 },
 };
@@ -92,6 +94,11 @@ export const skills = {
 };
 
 // Fields marked `written: true` were written for this build from the facts given (see README).
+export const maths = {
+  title: 'I love maths and problem solving.',
+  chips: ['Berufsmaturität · BM TALS 1', 'Class BM25f'],
+};
+
 export const work = {
   title: 'What I’ve built.',
   sub: 'A small collection of projects, practice work, and ideas that are slowly turning into proof.',

@@ -192,6 +192,9 @@ html.mode-room { scroll-snap-type: y proximity; }
 /* chips */
 .chips, .tags { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 1em; padding: 0; }
 .chips li { padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255, 43, 214, 0.7); font-size: 0.875rem; box-shadow: 0 0 12px rgba(255, 43, 214, 0.14); }
+.chips--cyan li { border-color: rgba(0, 229, 255, 0.7); box-shadow: 0 0 12px rgba(0, 229, 255, 0.14); }
+@media (min-width: 768px) and (max-width: 1180px) { .site-header { gap: 12px; } .nav-list a { padding: 0 8px; font-size: 0.875rem; } }
+@media (min-width: 768px) and (max-width: 979.98px) { .brand > span:last-child { display: none; } }
 .tags li { padding: 3px 10px; border-radius: 6px; background: var(--edge); font-size: 0.8125rem; }
 
 /* skills: OLED + keycaps */

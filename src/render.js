@@ -1,6 +1,6 @@
 // Pure string renderers (no DOM), so they run both in the browser and in the Vite build.
 import {
-  person, stops, room, about, keycaps, skills, work, interests, music, handball, contact, yearsSince,
+  person, stops, room, about, keycaps, skills, maths, work, interests, music, handball, contact, yearsSince,
 } from './content.js';
 
 const formAction = contact.formspreeId ? ` action="https://formspree.io/f/${contact.formspreeId}" method="POST"` : '';
@@ -79,6 +79,10 @@ export function renderReading() {
     <h2 id="r-skills-h">${esc(skills.title)}</h2>
     <ul class="reading-skills" role="list">${skillList}</ul>
   </section>
+  <section id="maths" aria-labelledby="r-maths-h">
+    <h2 id="r-maths-h">${esc(maths.title)}</h2>
+    ${chips(maths.chips, 'cyan')}
+  </section>
   <section id="work" aria-labelledby="r-work-h">
     <h2 id="r-work-h">${esc(work.title)}</h2>
     <p class="lede">${esc(work.sub)}</p>
@@ -115,6 +119,7 @@ export const stopLayout = {
   room: { side: 'center', tone: 'pink' },
   about: { side: 'left', tone: 'cyan' },
   skills: { side: 'left', tone: 'cyan' },
+  maths: { side: 'left', tone: 'cyan' },
   work: { side: 'right', tone: 'cyan' },
   interests: { side: 'left', tone: 'pink' },
   music: { side: 'right', tone: 'pink' },
@@ -159,6 +164,10 @@ const stopBodies = {
         )
         .join('')}
     </div>`,
+
+  maths: () => `
+    <h2 class="display">${esc(maths.title)}</h2>
+    ${chips(maths.chips, 'cyan')}`,
 
   work: () => `
     <h2>${esc(work.title)}</h2>
@@ -209,6 +218,7 @@ export const hotspots = {
     ['sign', 'Neon sign reading LUCA. Go to About'],
     ['laptop', 'Laptop. Go to Home and About'],
     ['keyboard', 'Keyboard. Go to Skills'],
+    ['whiteboard', 'Whiteboard with maths. Go to Maths'],
     ['notebook', 'Open notebook. Go to Work'],
     ['guitar', 'Electric guitar. Go to Music'],
     ['ball', 'Handball. Go to Handball'],
@@ -216,6 +226,7 @@ export const hotspots = {
   ],
   about: [['laptop', 'Laptop screen with code']],
   skills: [],
+  maths: [['whiteboard', 'Whiteboard with maths formulas']],
   work: [['notebook', 'Open notebook with project sketches']],
   interests: [
     ['guitar', 'Electric guitar. Go to Music'],

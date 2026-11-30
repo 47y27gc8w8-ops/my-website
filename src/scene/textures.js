@@ -359,3 +359,70 @@ export function coneTexture() {
   g.fillRect(0, 0, 8, 256);
   return new CanvasTexture(c);
 }
+
+/* Glass whiteboard with maths in neon marker. Returns the board colour map and a glow map
+   (marker strokes only), so the writing lights up while the glass stays dark. */
+export function whiteboardTextures() {
+  const W = 1024, H = 720;
+  const draw = (glow) => {
+    const [c, g] = canvas(W, H);
+    g.fillStyle = glow ? '#000' : '#0f0e1a';
+    g.fillRect(0, 0, W, H);
+    if (!glow) { // faint smudges of wiped-off marker
+      g.globalAlpha = 0.05; g.fillStyle = '#9a97b0';
+      for (const [x, y, w, h] of [[80, 470, 260, 40], [600, 90, 300, 30], [420, 600, 220, 30]]) g.fillRect(x, y, w, h);
+      g.globalAlpha = 1;
+    }
+    const ink = { cyan: glow ? '#00e5ff' : '#3fdcef', pink: glow ? '#ff2bd6' : '#ef5bd5', white: glow ? '#b9b6d0' : '#d6d4e6' };
+    const font = (px, w = 500) => `${w} ${px}px "Space Grotesk", sans-serif`;
+    const text = (t, x, y, px, col, w) => { g.font = font(px, w); g.fillStyle = col; g.fillText(t, x, y); return g.measureText(t).width; };
+
+    // quadratic formula
+    g.textBaseline = 'alphabetic';
+    let x = 60;
+    x += text('x = ', x, 128, 46, ink.cyan);
+    const num = '−b ± √(b² − 4ac)';
+    g.font = font(42); const nw = g.measureText(num).width;
+    text(num, x, 104, 42, ink.cyan);
+    g.strokeStyle = ink.cyan; g.lineWidth = 4; g.beginPath(); g.moveTo(x - 4, 118); g.lineTo(x + nw + 4, 118); g.stroke();
+    text('2a', x + nw / 2 - 22, 162, 42, ink.cyan);
+
+    // Pythagoras with a small right triangle
+    text('a² + b² = c²', 60, 260, 44, ink.white);
+    g.strokeStyle = ink.white; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(360, 280); g.lineTo(360, 200); g.lineTo(470, 280); g.closePath(); g.stroke();
+    g.strokeRect(360, 262, 18, 18);
+
+    // Gauss sum
+    text('Σ', 60, 380, 64, ink.cyan, 700);
+    text('n', 76, 318, 22, ink.cyan); text('k=1', 62, 404, 22, ink.cyan);
+    text('k = n(n + 1) / 2', 120, 372, 40, ink.cyan);
+
+    // Euler's identity, circled in pink
+    text('e', 70, 500, 52, ink.pink, 700); text('iπ', 100, 470, 30, ink.pink, 700); text('+ 1 = 0', 146, 500, 52, ink.pink, 700);
+    g.strokeStyle = ink.pink; g.lineWidth = 4; g.beginPath(); g.ellipse(200, 486, 175, 52, -0.04, 0, Math.PI * 2); g.stroke();
+
+    // graph: parabola with its tangent and derivative
+    const ox = 640, oy = 520, sx = 70, sy = 36;
+    g.strokeStyle = ink.white; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(ox - 230, oy); g.lineTo(ox + 260, oy); g.moveTo(ox, oy + 60); g.lineTo(ox, 210); g.stroke();
+    g.beginPath(); g.moveTo(ox + 260, oy); g.lineTo(ox + 246, oy - 8); g.moveTo(ox + 260, oy); g.lineTo(ox + 246, oy + 8);
+    g.moveTo(ox, 210); g.lineTo(ox - 8, 224); g.moveTo(ox, 210); g.lineTo(ox + 8, 224); g.stroke();
+    g.strokeStyle = ink.cyan; g.lineWidth = 5; g.beginPath();
+    for (let t = -2.9; t <= 2.9; t += 0.05) { const px = ox + t * sx, py = oy - t * t * sy; t === -2.9 ? g.moveTo(px, py) : g.lineTo(px, py); }
+    g.stroke();
+    // tangent at x = 1.5: y = 3x − 2.25
+    g.strokeStyle = ink.pink; g.lineWidth = 4; g.beginPath();
+    g.moveTo(ox + 0.6 * sx, oy - (3 * 0.6 - 2.25) * sy); g.lineTo(ox + 2.6 * sx, oy - (3 * 2.6 - 2.25) * sy); g.stroke();
+    g.fillStyle = ink.pink; g.beginPath(); g.arc(ox + 1.5 * sx, oy - 2.25 * sy, 8, 0, Math.PI * 2); g.fill();
+    text('f(x) = x²', 858, 410, 34, ink.cyan);
+    text('f′(x) = 2x', 858, 456, 34, ink.pink);
+
+    // a small heart, because: I love maths
+    g.fillStyle = ink.pink;
+    g.beginPath(); g.moveTo(930, 660); g.bezierCurveTo(880, 625, 890, 585, 915, 590); g.bezierCurveTo(925, 592, 930, 602, 930, 610);
+    g.bezierCurveTo(930, 602, 935, 592, 945, 590); g.bezierCurveTo(970, 585, 980, 625, 930, 660); g.fill();
+    return tex(c);
+  };
+  return { map: draw(false), emissiveMap: draw(true) };
+}

@@ -271,7 +271,7 @@ document.addEventListener('keydown', (e) => {
 
 /* ---------------------------------------------------------------- hotspots */
 const hotspotTarget = {
-  sign: 'about', laptop: 'about', keyboard: 'skills', notebook: 'work', guitar: 'music', ball: 'handball', phone: 'contact',
+  sign: 'about', laptop: 'about', keyboard: 'skills', whiteboard: 'maths', notebook: 'work', guitar: 'music', ball: 'handball', phone: 'contact',
 };
 const tip = Object.assign(document.createElement('div'), { className: 'hotspot-label' });
 tip.setAttribute('aria-hidden', 'true');
