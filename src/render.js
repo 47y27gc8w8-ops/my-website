@@ -36,7 +36,7 @@ const contactForm = (prefix) => `
     <div class="field"><label for="${prefix}-message">Message</label>
       <textarea id="${prefix}-message" name="message" rows="4" required></textarea></div>
     <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" class="sr-only" aria-hidden="true">
-    <button class="btn btn--primary" type="submit">Send message</button>
+${contact.recaptchaSiteKey ? '    <div class="captcha" data-captcha></div>\n' : ''}    <button class="btn btn--primary" type="submit">Send message</button>
     <p class="form-note" data-form-note role="status" aria-live="polite" hidden></p>
   </form>`;
 

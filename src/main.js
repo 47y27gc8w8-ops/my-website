@@ -46,6 +46,39 @@ $$('[data-copy-email]').forEach((btn) => {
   });
 });
 
+/* reCAPTCHA v2 (only when contact.recaptchaSiteKey is set). Google's script is loaded lazily,
+   when a contact form comes near the viewport or a field gets focus, so the first page load and
+   visitors who never reach the form don't contact Google at all. */
+const captcha = { state: 'idle', ids: new Map(), waiters: [] };
+function loadCaptcha() {
+  if (!contact.recaptchaSiteKey || captcha.state !== 'idle') return;
+  captcha.state = 'loading';
+  window.__onRecaptcha = () => {
+    $$('[data-captcha]').forEach((el) => {
+      captcha.ids.set(el, window.grecaptcha.render(el, {
+        sitekey: contact.recaptchaSiteKey,
+        theme: 'dark',
+        callback: () => { const n = $('[data-form-note]', el.closest('form')); if (n && n.dataset.captchaHint) { n.hidden = true; delete n.dataset.captchaHint; } },
+      }));
+    });
+    captcha.state = 'ready';
+    measure();
+  };
+  const s = document.createElement('script');
+  s.src = 'https://www.google.com/recaptcha/api.js?render=explicit&onload=__onRecaptcha&hl=en';
+  s.async = true;
+  s.onerror = () => { captcha.state = 'failed'; };
+  document.head.append(s);
+}
+if (contact.recaptchaSiteKey) {
+  const forms = $$('[data-contact-form]');
+  forms.forEach((f) => f.addEventListener('focusin', loadCaptcha, { once: true }));
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { loadCaptcha(); io.disconnect(); } }, { rootMargin: '600px 0px' });
+    forms.forEach((f) => io.observe(f));
+  } else loadCaptcha();
+}
+
 // contact form: sends through Formspree when contact.formspreeId is set, otherwise says
 // clearly that it can't send yet. Either way there is an email link as a fallback.
 $$('[data-contact-form]').forEach((form) => {
@@ -70,6 +103,20 @@ $$('[data-contact-form]').forEach((form) => {
       note.innerHTML = `Your message was <strong>not sent</strong>: ${contact.demoNote} ${mailLink(d)}.`;
       return;
     }
+    const box = $('[data-captcha]', form);
+    if (box) {
+      if (captcha.state !== 'ready') {
+        loadCaptcha();
+        note.innerHTML = captcha.state === 'failed' ? `${contact.captchaFailed} ${mailLink(d)}.` : 'Loading the spam check, one moment…';
+        return;
+      }
+      if (!window.grecaptcha.getResponse(captcha.ids.get(box))) {
+        note.textContent = contact.captchaMissing;
+        note.dataset.captchaHint = '1';
+        box.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+        return;
+      }
+    }
     submit.disabled = true;
     note.textContent = 'Sending…';
     try {
@@ -93,6 +140,9 @@ $$('[data-contact-form]').forEach((form) => {
       note.innerHTML = `${contact.errorNote}${why} ${mailLink(d)}.`;
     } finally {
       submit.disabled = false;
+      // a reCAPTCHA token is single-use: get a fresh checkbox for the next message
+      const box = $('[data-captcha]', form);
+      if (box && captcha.state === 'ready') window.grecaptcha.reset(captcha.ids.get(box));
     }
   });
 });

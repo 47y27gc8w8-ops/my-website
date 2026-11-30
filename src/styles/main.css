@@ -257,6 +257,9 @@ html.mode-room { scroll-snap-type: y proximity; }
 .field textarea { resize: vertical; min-height: 88px; }
 .field input:focus-visible, .field textarea:focus-visible { border-color: var(--cyan); border-radius: 8px; }
 .contact-form .btn { justify-self: start; }
+.captcha { min-height: 78px; }
+.captcha > div { max-width: 100%; }
+@media (max-width: 359.98px) { .captcha { transform: scale(0.88); transform-origin: 0 0; } }
 .form-note { margin: 0; padding: 12px 14px; border-radius: 8px; background: rgba(11, 10, 20, 0.85); border-left: 3px solid var(--pink); font-size: 0.9375rem; }
 .form-note a { overflow-wrap: anywhere; }
 .form-note.is-ok { border-left-color: var(--cyan); }

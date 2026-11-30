@@ -356,7 +356,43 @@ async function form() {
   }
 }
 
+async function captchaTest() {
+  for (const kind of ['desktop', 'iphone17pro']) {
+    const ctx = await browser.newContext(VIEWPORTS[kind]);
+    const page = await ctx.newPage();
+    const google = [];
+    page.on('request', (r) => { if (/google\.com\/recaptcha|gstatic\.com\/recaptcha/.test(r.url())) google.push(r.url()); });
+    let body = null;
+    await page.route('https://formspree.io/**', async (route) => { body = route.request().postData() || ''; await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+    await page.goto(URL_);
+    await page.waitForFunction(() => window.__room);
+    await settle(page, 1500);
+    log.push(`[captcha ${kind}] Google requests on first load: ${google.length}`);
+    await toStop(page, 7);
+    await page.waitForSelector('.stop--contact [data-captcha] iframe', { timeout: 20000 }).catch(() => {});
+    await settle(page, 1500);
+    log.push(`[captcha ${kind}] after reaching contact: Google requests ${google.length}, widget iframe: ${await page.locator('.stop--contact [data-captcha] iframe').count()}`);
+    await page.fill('#s-name', 'Test Person'); await page.fill('#s-email', 'test@example.com'); await page.fill('#s-message', 'Hello');
+    await page.click('.stop--contact button[type="submit"]');
+    await settle(page, 300);
+    log.push(`[captcha ${kind}] submit without tick → "${(await page.textContent('.stop--contact [data-form-note]')).trim()}", Formspree called: ${body !== null}`);
+    await page.screenshot({ path: `${OUT}/${kind}-captcha-unticked.png` });
+    const frame = page.frameLocator('.stop--contact [data-captcha] iframe');
+    await frame.locator('#recaptcha-anchor').click();
+    await page.waitForFunction(() => window.grecaptcha.getResponse(0) || window.grecaptcha.getResponse(1), null, { timeout: 15000 }).catch(() => {});
+    await settle(page, 800);
+    await page.screenshot({ path: `${OUT}/${kind}-captcha-ticked.png` });
+    await page.click('.stop--contact button[type="submit"]');
+    await settle(page, 800);
+    const tok = /g-recaptcha-response"\r\n\r\n([^\r]+)/.exec(body || '');
+    log.push(`[captcha ${kind}] after tick → note "${(await page.textContent('.stop--contact [data-form-note]')).trim()}", token sent: ${tok ? tok[1].length + ' chars' : 'NO'}`);
+    log.push(`[captcha ${kind}] box reset after send: ${await page.evaluate(() => [0, 1].every((i) => { try { return !window.grecaptcha.getResponse(i); } catch { return true; } }))}`);
+    await ctx.close();
+  }
+}
+
 const jobs = {
+  captcha: captchaTest,
   form,
   hover,
   adaptive,

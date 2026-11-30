@@ -81,6 +81,18 @@ d node scripts/measure-load.mjs http://localhost:8080 desktop   # first-load byt
 4. Send one test message from the live site and confirm it in the Formspree dashboard. The
    first submission from a new domain may need confirming by email.
 
+### Spam protection (reCAPTCHA v2)
+
+1. Create keys at https://www.google.com/recaptcha/admin/create: type **reCAPTCHA v2 → "I'm not a
+   robot" Checkbox**, domains `www.luca-greutert.ch`, `luca-greutert.ch` and `localhost`.
+2. Put the **site key** in `src/content.js` (`contact.recaptchaSiteKey`), commit and push.
+3. After that deploy is live, paste the **secret key** in Formspree: form **Settings → CAPTCHA →
+   Adjust settings → Custom reCAPTCHA**. Do it in this order: once Formspree expects a captcha,
+   messages sent without one are rejected.
+
+Google's script is only loaded when a visitor reaches the contact form, so the first page load
+makes no requests to Google. With the captcha on, the form needs JavaScript.
+
 The form posts with `fetch` (and as a plain HTML form without JavaScript), uses a hidden
 `_gotcha` honeypot field against spam, and falls back to an email link if sending fails.
 
