@@ -69,7 +69,7 @@ d node scripts/shoot.mjs screenshots                 # all stops at 1440×900, 3
                                                      # reading view, focus states, reduced motion, no-WebGL fallback,
                                                      # interactions, idle-render check, and a real-backdrop contrast measurement
 d node scripts/contrast.mjs                          # WCAG contrast of every text/background pair
-d node scripts/measure-load.mjs http://localhost:8080 desktop   # first-load bytes on the wire
+d node scripts/measure-load.mjs "http://$(tailscale ip -4):8080" desktop   # first-load bytes on the wire
 ```
 
 `ONLY=stops,reading` limits `shoot.mjs` to some jobs. `ONLY=og` re-renders `public/og-room.jpg`.
@@ -116,7 +116,7 @@ docker compose restart          # restart; a new build is picked up without rest
 docker compose down             # stop and remove the container
 ```
 
-Preview URL: http://h0melab:8080. This branch (`4-room-redesign`) is a preview only. The live site
+Preview URL: http://h0melab:8080 (only through Tailscale, see `PREVIEW_BIND` in `.env`). This branch (`4-room-redesign`) is a preview only. The live site
 and its DNS (`CNAME`) are untouched.
 
 ## Accessibility and performance
