@@ -57,6 +57,7 @@ d npm install          # dependencies (incl. Playwright as dev dependency)
 d npm run assets       # copy font subsets to public/fonts, make the portrait WebP
 d npm run dev          # dev server on http://localhost:5173
 d npm run build        # production build into dist/
+d npm run preview      # serve dist/ locally on http://localhost:4173
 ```
 
 On a machine with Node installed, drop the `d` prefix.
@@ -69,7 +70,7 @@ d node scripts/shoot.mjs screenshots                 # all stops at 1440×900, 3
                                                      # reading view, focus states, reduced motion, no-WebGL fallback,
                                                      # interactions, idle-render check, and a real-backdrop contrast measurement
 d node scripts/contrast.mjs                          # WCAG contrast of every text/background pair
-d node scripts/measure-load.mjs "http://$(tailscale ip -4):8080" desktop   # first-load bytes on the wire
+d node scripts/measure-load.mjs http://localhost:4173 desktop   # first-load bytes on the wire (with npm run preview)
 ```
 
 `ONLY=stops,reading` limits `shoot.mjs` to some jobs. `ONLY=og` re-renders `public/og-room.jpg`.
@@ -102,22 +103,6 @@ The form posts with `fetch` (and as a plain HTML form without JavaScript), uses 
 `.github/workflows/deploy.yml` builds the site and publishes `dist/` to GitHub Pages on every
 push to `master`. The custom domain comes from `public/CNAME` (`www.luca-greutert.ch`).
 One-time setup: repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-
-## Deploy (preview on h0melab)
-
-The preview is the static `dist/` folder, served by `nginx:alpine` through Docker Compose on
-**port 8080** (`restart: unless-stopped`, gzip on, long caching for hashed assets).
-
-```bash
-cd ~/projects/my-website
-d npm run build                 # rebuild
-docker compose up -d            # start (or apply changes to docker-compose.yml)
-docker compose restart          # restart; a new build is picked up without restart
-docker compose down             # stop and remove the container
-```
-
-Preview URL: http://h0melab:8080 (only through Tailscale, see `PREVIEW_BIND` in `.env`). This branch (`4-room-redesign`) is a preview only. The live site
-and its DNS (`CNAME`) are untouched.
 
 ## Accessibility and performance
 

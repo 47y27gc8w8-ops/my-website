@@ -1,9 +1,9 @@
 // Measures the first-load transfer size (bytes on the wire, compression included) of a URL
 // by summing Chrome's encodedDataLength for every request until the 3D room has rendered.
-// Usage: node scripts/measure-load.mjs http://localhost:8080 [desktop|mobile]
+// Usage: node scripts/measure-load.mjs [http://localhost:4173] [desktop|mobile]
 import { chromium } from '@playwright/test';
 
-const url = process.argv[2] || 'http://localhost:8080/';
+const url = process.argv[2] || 'http://localhost:4173/';
 const kind = process.argv[3] || 'desktop';
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || '/usr/bin/chromium',

@@ -4,7 +4,7 @@ As of 2026-12-30. The public site is online.
 
 ## To do
 
-- [ ] **Remove what is left of the preview container.** It was closed on purpose on 2026-12-30. Still there:
+- [x] **Remove what is left of the preview container.** It was closed on purpose on 2026-12-30. Still there:
       `docker-compose.yml`, `nginx.conf` and the README part about port 8080. `scripts/measure-load.mjs` is described
       with that address too; `npm run preview` could replace it.
 
